@@ -35,6 +35,12 @@ class RegistrationTests(unittest.TestCase):
     def test_registered_application(self):
         self.assertEqual(self.run_check(), [])
 
+    def test_registered_application_in_config_d_without_monolithic_json(self):
+        sdir = self.ops / 'portal/config.d/services'
+        sdir.mkdir(parents=True)
+        (sdir / 'sample.json').write_text(json.dumps(dict(name='sample', ends=[self.end])))
+        self.assertEqual(hero.check(self.project, self.ops, 'sample'), [])
+
     def test_other_application_does_not_authorize(self):
         self.assertTrue(self.run_check([dict(name='other', ends=[self.end])]))
 

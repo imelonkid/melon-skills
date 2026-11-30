@@ -6,10 +6,17 @@ from pathlib import Path
 import re
 
 
+def _load_portal_services(ops):
+    services_dir = ops / 'portal/config.d/services'
+    if services_dir.is_dir():
+        return [json.loads(p.read_text()) for p in sorted(services_dir.glob('*.json'))]
+    return json.loads((ops / 'portal/config.json').read_text())['services']
+
+
 def check(project, ops, name):
     errors = []
-    config = json.loads((ops / 'portal/config.json').read_text())
-    app = next((s for s in config['services'] if s['name'] == name), None)
+    services = _load_portal_services(ops)
+    app = next((s for s in services if s['name'] == name), None)
     end = next((e for e in (app or {}).get('ends', []) if e['end'] == 'hero'), None)
     if end is None:
         return ['运维侧应用未登记 hero 端']

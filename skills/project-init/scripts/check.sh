@@ -67,18 +67,19 @@ fi
 BASE_CUR="$(cat "$(dirname "$0")/../templates/melon-baseline" 2>/dev/null || echo v1)"
 # 新 Hero 方式与存量静态页共存：仅登记/添加 Hero 表单的项目启用新检查。
 hero_registered=0
-if [[ -f "$OPS/portal/config.json" ]]; then
-  hero_registered="$(python3 - "$OPS/portal/config.json" "$NAME" <<'HERO'
-import json, sys
-with open(sys.argv[1]) as f:
-    apps = json.load(f)['services']
+if [[ -d "$OPS/portal/config.d/services" || -f "$OPS/portal/config.json" ]]; then
+  hero_registered="$(python3 - "$OPS" "$NAME" <<'HERO'
+import json, pathlib, sys
+ops = pathlib.Path(sys.argv[1])
+sdir = ops / "portal/config.d/services"
+apps = [json.loads(p.read_text()) for p in sorted(sdir.glob("*.json"))] if sdir.is_dir() else json.loads((ops / "portal/config.json").read_text())["services"]
 print(int(any(s['name'] == sys.argv[2] and any(e['end'] == 'hero' for e in s.get('ends', [])) for s in apps)))
 HERO
 )" || bad "运维侧应用登记无法解析"
 fi
 if [[ "$hero_registered" == 1 || -f "$P/.github/workflows/release-page.yml" ]] || grep -ql 'melon-ci/.github/workflows/page-release.yml@' "$P"/.github/workflows/*.yml 2>/dev/null; then
   echo "▸ Hero 宣传页"
-  if [[ -f "$OPS/portal/config.json" ]]; then
+  if [[ -d "$OPS/portal/config.d/services" || -f "$OPS/portal/config.json" ]]; then
     python3 "$(dirname "$0")/check-hero.py" "$P" "$OPS" "$NAME" || fail=$((fail+1))
   else
     tip "未提供私有运维登记：这里只检查 Hero 文件，应用登记与上线准入尚未核对"
