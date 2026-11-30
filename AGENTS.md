@@ -12,7 +12,7 @@
 
 ## 这是什么
 
-melonkid 的 Claude Code skills。**公开仓库**。每个 skill 一个目录，`install.sh` 在 macOS 上让 Codex、Claude 的 `project-init` 共用定时快进到 `main` 的独立副本。其他 Claude skills 链接到工作区。修改基线在开发工作区进行。
+melonkid 的多 Agent skills（Claude Code、Codex、Antigravity 共用）。**公开仓库**。每个 skill 一个目录，`install.sh` 在 macOS 上让 Claude、Codex、Antigravity 的 `project-init` 共用定时快进到 `main` 的独立副本，其余 skills 统一软链到三端技能目录。修改基线在开发工作区进行。
 
 ```
 skills/<名>/SKILL.md        必需：frontmatter（name、description）+ 正文
