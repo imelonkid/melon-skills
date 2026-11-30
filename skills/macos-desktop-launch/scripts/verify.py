@@ -108,8 +108,22 @@ def prs(p):
         print(p.stage, url)
 
 
+def load_portal_services(config_path):
+    path = Path(config_path)
+    if path.is_file():
+        return read_json(path)["services"]
+    services_dir = None
+    if path.is_dir():
+        services_dir = path / "services" if (path / "services").is_dir() else path
+    elif (path.parent / "config.d/services").is_dir():
+        services_dir = path.parent / "config.d/services"
+    if services_dir is not None and services_dir.is_dir():
+        return [read_json(f) for f in sorted(services_dir.glob("*.json"))]
+    raise FileNotFoundError(f"未找到门户配置：{config_path}")
+
+
 def registration(p):
-    services = read_json(p.config)["services"]
+    services = load_portal_services(p.config)
     ends = [e for s in services if s.get("repo", "").lower() == p.repo.lower()
             for e in s.get("ends", []) if e["end"] == "desktop"]
     need(len(ends) == 1, "桌面端登记数量不为一")

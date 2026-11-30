@@ -56,6 +56,30 @@ class DesktopProbeTest(unittest.TestCase):
             verify.oss(self.target)
         self.download.request.assert_not_called()
 
+    def test_registration_reads_modular_config_d_and_legacy_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            portal = Path(tmp) / "portal"
+            sdir = portal / "config.d/services"
+            sdir.mkdir(parents=True)
+            (sdir / "sample.json").write_text(json.dumps({
+                "name": "sample",
+                "repo": "imelonkid/sample",
+                "ends": [{
+                    "end": "desktop",
+                    "prefix": "v",
+                    "release": "release-desktop.yml",
+                    "online": {"url": "https://example.com/sample/desktop/latest.json"},
+                }],
+            }), encoding="utf-8")
+            for cfg_arg in (portal / "config.d", sdir, portal / "config.json"):
+                verify.registration(SimpleNamespace(
+                    config=str(cfg_arg),
+                    repo="imelonkid/sample",
+                    tag_prefix="v",
+                    workflow="release-desktop.yml",
+                    manifest="https://example.com/sample/desktop/latest.json",
+                ))
+
 
 class AppleMaterialsAndSyncTest(unittest.TestCase):
     def setUp(self):

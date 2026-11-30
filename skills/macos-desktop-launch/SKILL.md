@@ -131,7 +131,8 @@ check oss --bucket "$BUCKET" --endpoint "$ENDPOINT" --prefix "$PREFIX" --write-t
 check prs ready "${PR_URLS[@]}"
 # 维护者完成合并后
 check prs merged "${PR_URLS[@]}"
-check registration --config "$OPS_REPO/portal/config.json" --repo "$REPO" --tag-prefix "$TAG_PREFIX" --workflow "$WORKFLOW" --manifest "$MANIFEST"
+check registration --config "$OPS_REPO/portal/config.d" --repo "$REPO" --tag-prefix "$TAG_PREFIX" --workflow "$WORKFLOW" --manifest "$MANIFEST"
+# 亦兼容传入旧单文件路径 "$OPS_REPO/portal/config.json"（文件不存在时自动回退读取同级 config.d/services/*.json）
 ```
 
 在已纳入合并提交的运维检出目录执行。门户配置有变化时，经本次同步授权后运行 `bash "$OPS_REPO/portal/push.sh"`。随后从**已上线的门户**选中目标项目，确认出现「桌面端」、工作流和目标版本；本地 JSON 检查只证明登记内容正确。
