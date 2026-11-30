@@ -21,11 +21,11 @@ else
 fi
 [[ -z "$files" ]] && exit 0
 
-# 本机坐标：在一个干净的 zsh 里加载 ops 配置，取出敏感变量的值
+# 本机坐标与凭据：在一个干净的 zsh 里加载 ops / apple 配置，取出敏感变量的值
 values=$(zsh -c '
-  for f in ~/.zsh/conf.d/ops.secrets.zsh ~/.zsh/conf.d/ops.zsh; do [[ -r $f ]] && source $f >/dev/null 2>&1; done
+  for f in ~/.zsh/conf.d/ops.secrets.zsh ~/.zsh/conf.d/ops.zsh ~/.zsh/conf.d/apple.zsh; do [[ -r $f ]] && source $f >/dev/null 2>&1; done
   for v in ${(k)parameters}; do
-    [[ $v == (ALI|TX|JD|OPS|BLOG)_*(IP|PORT|ENTRY|WEBROOT|CONF) ]] || continue
+    [[ $v == (ALI|TX|JD|OPS|BLOG)_*(IP|PORT|ENTRY|WEBROOT|CONF) || $v == (NOTARY_KEY_ID|NOTARY_ISSUER_ID|MAC_CERT_P12_PASSWORD|MAC_CERT_BASE_PATH|MAC_CERT_P12|MAC_CERT_P8) ]] || continue
     val=${(P)v}; (( ${#val} >= 4 )) && print -r -- "$v=$val"
   done' 2>/dev/null | sort -u)
 

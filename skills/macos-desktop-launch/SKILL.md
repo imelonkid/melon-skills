@@ -48,11 +48,18 @@ check policy --ram "$RAM_POLICY_FILE" --policy "$BUCKET_POLICY_FILE" --region "$
 
 准备发布身份的一对 AccessKey、包含正式签名私钥的 Developer ID Application .p12 及导出密码、Apple 公证 .p8、Key ID 和 Issuer ID。需要重新导出 .p12 时，使用「钥匙串访问 → 我的证书」。如使用 1Password，可从已有条目取得，或按项目保存。
 
+如本机已在 `~/.zsh/conf.d/apple.zsh` 维护通用 Apple 签名环境变量（`MAC_CERT_P12`、`MAC_CERT_P8`、`MAC_CERT_P12_PASSWORD`、`NOTARY_KEY_ID`、`NOTARY_ISSUER_ID`，可选 `APPLE_TEAM_ID`、`MAC_CERT_BASE_PATH`），脚本会自动读取，无需每次手传路径或密码。
+
 在持有人本机验证文件可用性：
 
 ```bash
+# 读取 ~/.zsh/conf.d/apple.zsh（或已导出的环境变量）
+bash "$SKILL_DIR/scripts/verify-materials.sh"
+# 或显式传入路径（未设 MAC_CERT_P12_PASSWORD 时交互隐藏输入）
 bash "$SKILL_DIR/scripts/verify-materials.sh" "$P12_FILE" "$P8_FILE"
 ```
+
+> macOS「钥匙串访问」导出的 `.p12` 默认使用 `RC2-40-CBC` 加密：`verify-materials.sh` 会自动适配 conda / Homebrew 的 OpenSSL 3（`pkcs12` 追加 `-legacy`）以及系统自带 LibreSSL（`pkey` 不支持 `-check`，自动改用 `pkey -pubout` 校验 `.p8`）。若手工运行 `openssl pkcs12` 遇到 `Algorithm (RC2-40-CBC : 0) unsupported`，追加 `-legacy` 或改用 `/usr/bin/openssl` 即可；GitHub Actions macOS 构建机的 `security import` 原生兼容，无需重新导出 `.p12`。
 
 如使用 1Password CLI，另可执行 `check vault --refs "$REFS_JSON"` 验证材料可读。JSON 的 `ak_id, ak_secret, p12, p12_password, p8, key_id, issuer_id` 七个键只填各自的 `op://` 引用。Apple 对 Key ID 与 Issuer ID 组合的实际认可，以正式公证作业为准。
 
@@ -67,17 +74,21 @@ gh secret set OSS_ACCESS_KEY_ID --env production -R "$REPO"
 gh secret set OSS_ACCESS_KEY_SECRET --env production -R "$REPO"
 ```
 
-**签名证书**，使用实际 .p12 路径，再输入导出密码：
+**签名证书与公证 API 密钥（推荐：直接从本机 `~/.zsh/conf.d/apple.zsh` 环境变量初始化）**：
+
+```bash
+# 先只读预检（核对环境变量、校验 .p12/.p8，不写入 GitHub）
+bash "$SKILL_DIR/scripts/sync-apple-secrets.sh" --repo "$REPO"
+# 确认无误后显式 --apply（全量通过 stdin 写入 5 项 Secret，不回显值）
+bash "$SKILL_DIR/scripts/sync-apple-secrets.sh" --repo "$REPO" --apply
+```
+
+若未配置本机 `apple.zsh`，也可逐条手动写入：
 
 ```bash
 set -o pipefail
 base64 -i "$P12_FILE" | gh secret set MACOS_CERT_P12_BASE64 --env production -R "$REPO"
 gh secret set MACOS_CERT_P12_PASSWORD --env production -R "$REPO"
-```
-
-**公证 API 密钥**，使用实际 .p8 路径，再输入 Key ID 和 Issuer ID：
-
-```bash
 base64 -i "$P8_FILE" | gh secret set NOTARY_KEY_P8_BASE64 --env production -R "$REPO"
 gh secret set NOTARY_KEY_ID --env production -R "$REPO"
 gh secret set NOTARY_ISSUER_ID --env production -R "$REPO"
