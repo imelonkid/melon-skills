@@ -1,0 +1,22 @@
+{
+  "name": "melon-skills",
+  "interface": {
+    "displayName": "Melon Skills"
+  },
+  "plugins": [
+    {
+      "name": "melon-skills",
+      "version": "1.0.0",
+      "description": "Reusable AI agent skills for project initialization, multi-cloud ops, Hero pages, Aliyun OSS, macOS desktop release, article review, and AI video production.",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

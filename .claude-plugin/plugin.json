@@ -1,0 +1,17 @@
+{
+  "name": "melon-skills",
+  "version": "1.0.0",
+  "description": "Reusable AI agent skills for project initialization, multi-cloud ops, Hero pages, Aliyun OSS, macOS desktop release, article review, and AI video production.",
+  "author": {
+    "name": "imelonkid"
+  },
+  "repository": "https://github.com/imelonkid/melon-skills",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "claude-code",
+    "devops",
+    "project-init",
+    "ai-video"
+  ]
+}

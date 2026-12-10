@@ -1,0 +1,18 @@
+{
+  "name": "melon-skills",
+  "owner": {
+    "name": "imelonkid"
+  },
+  "metadata": {
+    "description": "Reusable AI agent skills for project initialization, multi-cloud ops, Hero pages, Aliyun OSS, macOS desktop release, article review, and AI video production.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "melon-skills",
+      "description": "Reusable AI agent skills for project initialization, multi-cloud ops, Hero pages, Aliyun OSS, macOS desktop release, article review, and AI video production.",
+      "version": "1.0.0",
+      "source": "./"
+    }
+  ]
+}

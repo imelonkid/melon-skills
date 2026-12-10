@@ -16,6 +16,8 @@
 
 ## 安装
 
+### 方式一：本地开发工作区软链（主力运维机推荐，实时同步）
+
 ```bash
 git clone git@github.com:imelonkid/melon-skills.git ~/Workspace/melon-skills
 ~/Workspace/melon-skills/install.sh
@@ -26,6 +28,30 @@ git clone git@github.com:imelonkid/melon-skills.git ~/Workspace/melon-skills
 已有建项入口各自备份到 `~/.codex/skills-backup/` 或 `~/.claude/skills-backup/` 的时间目录。开发基线请编辑工作区并提交 PR。业务仓库的 `.melon-baseline` 在项目完成适配后更新。
 
 完整安装还会把其余 Claude skills 链接到开发工作区，并启用提交前的敏感信息扫描。其他系统沿用原有的 Claude 工作区链接。
+
+### 方式二：多平台插件 / CLI 一键安装（一份 `skills/`，六端通用）
+
+本仓库根目录已提供多平台声明式清单，可直接按目标工具一键安装：
+
+```bash
+# Antigravity
+agy plugin install https://github.com/imelonkid/melon-skills
+
+# Claude Code（在对话中执行）
+/plugin marketplace add imelonkid/melon-skills
+/plugin install melon-skills@melon-skills
+
+# Cursor（在编辑器命令中执行）
+/add-plugin imelonkid/melon-skills
+
+# OpenAI Codex
+codex plugin marketplace add https://github.com/imelonkid/melon-skills
+codex plugin add melon-skills@melon-skills
+
+# Vercel skills CLI / Context7 CLI
+npx skills add imelonkid/melon-skills --list
+npx ctx7 skills install /imelonkid/melon-skills
+```
 
 ## 规则
 
