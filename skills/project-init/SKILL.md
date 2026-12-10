@@ -1,9 +1,14 @@
 ---
 name: project-init
-description: 按 melonkid 多云运维规范（melon-ops）初始化项目。用于"新建项目 / 初始化工程 / 起一个新服务 / new project"，以及"把已有项目纳入规范 / 补 git / 准备上线"。负责 git + GitHub 托管、目录骨架、部署模板、密钥约定、可观测接入、服务注册与上线准入检查。
+description: 按 melonkid 多云运维规范（melon-ops）初始化项目。用于"新建项目 / 初始化工程 / 起一个新服务 / new project"，以及"把已有项目纳入规范 / 补 git / 准备上线"。负责 git + GitHub 托管、目录骨架、部署模板、密钥约定、可观测接入、服务注册与上线准入检查。不用于日常服务器巡检与排障（改用 server-ops）、已有 Hero 落地页改版（改用 hero-pages）或 macOS 桌面端常规发版（改用 macos-desktop-launch）。
 ---
 
 # 项目初始化
+
+> [!IMPORTANT]
+> **最高优先级红线（始终生效）**：
+> 1. **先读权威规范，不凭记忆**：动手前必读 `$OPS_REPO` 中的运维规范与注册表；本 skill 与规范冲突时以 `$OPS_REPO` 为准，绝不以任意业务项目为样板。
+> 2. **坐标只写 `melon-ops`**：主机 IP、端口、内网网段、服务器路径严禁写入业务项目或公开仓库；未登记进 `melon-ops/registry/` 的服务不允许上线。
 
 目标：项目从第一天起就满足运维规范，将来上线时**不用返工**。
 

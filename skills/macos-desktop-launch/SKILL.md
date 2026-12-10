@@ -1,9 +1,14 @@
 ---
 name: macos-desktop-launch
-description: 按 melon 门户流程接入、发布或验收使用 Developer ID 签名并通过 OSS 分发 DMG 的 macOS 桌面 App。适用于首次上线、已有项目发版和失败发布续跑。
+description: 按 melon 门户流程接入、发布或验收使用 Developer ID 签名并通过 OSS 分发 DMG 的 macOS 桌面 App。适用于首次上线、已有项目发版和失败发布续跑。不用于纯 OSS 权限配置或排查 403（改用 aliyun-oss-tools）、Hero 官网落地页改动（改用 hero-pages）或服务端容器运维（改用 server-ops）。
 ---
 
 # macOS 桌面 App 上线
+
+> [!IMPORTANT]
+> **最高优先级红线（始终生效）**：
+> 1. **门户手动发版**：所有正式发布只由用户本人在内网门户触发，Agent 严禁代打发布 tag 或代发版；提醒发版时须附建议版本类型（patch / minor / major）。
+> 2. **凭据不进仓库，发版前必过探活**：签名证书、公证密钥与 OSS 凭据仅由持有人在隐藏终端输入；涉及 OSS 权限改动必须先用 `aliyun-oss-tools` 探活通过。
 
 按本页顺序推进。**首次接入**走第 0～8 步；**常规发版**从第 7 步进入；**配置变更或发布失败**从受影响的检查恢复。每步记下目标、负责人、验证结果和证据（PR、run、tag、Request ID 或摘要），再进入下一步。一次发布的目标始终取自当前应用。
 

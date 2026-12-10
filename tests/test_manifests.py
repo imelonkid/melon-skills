@@ -79,7 +79,18 @@ class TestMultiPlatformManifests(unittest.TestCase):
             self.assertTrue(skill_md.is_file(), f"缺少 {skill_md.relative_to(ROOT)}")
             fm = parse_frontmatter(skill_md)
             self.assertEqual(fm.get("name"), name, f"{skill_md.relative_to(ROOT)} frontmatter name 与目录名不一致")
-            self.assertTrue(fm.get("description"), f"{skill_md.relative_to(ROOT)} 缺少 description")
+            desc = fm.get("description", "")
+            self.assertTrue(desc, f"{skill_md.relative_to(ROOT)} 缺少 description")
+            self.assertTrue(
+                any(token in desc for token in ("不用于", "不适用", "Don't use")),
+                f"{skill_md.relative_to(ROOT)} description 缺少负向边界路由（如「不用于……，改用 ……」）",
+            )
+            head_text = "\n".join(skill_md.read_text(encoding="utf-8").splitlines()[:25])
+            self.assertIn(
+                "> [!IMPORTANT]",
+                head_text,
+                f"{skill_md.relative_to(ROOT)} 顶部缺少 > [!IMPORTANT] 强护栏区块",
+            )
             self.assertTrue((ROOT / "site" / f"{name}.html").is_file(), f"缺少介绍页 site/{name}.html")
 
         site_js = (ROOT / "site" / "site.js").read_text(encoding="utf-8")
