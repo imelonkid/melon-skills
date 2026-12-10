@@ -1,9 +1,14 @@
 ---
 name: aliyun-oss-tools
-description: 阿里云 OSS 权限与接入工具：创建最小权限 RAM 子账号与自定义写策略、配置 Bucket 匿名只读授权、静态核对策略 JSON、实测目标前缀的 PUT 写入与匿名 GET 回读、排查 403/SignatureDoesNotMatch，以及写入 GitHub production 环境的 OSS 变量与密钥。当用户说「建 OSS 子账号」「配 OSS 权限」「校验 OSS 读写」「排查 OSS 403」「阿里云 OSS 工具」时使用。
+description: 阿里云 OSS 权限与接入工具：创建最小权限 RAM 子账号与自定义写策略、配置 Bucket 匿名只读授权、静态核对策略 JSON、实测目标前缀的 PUT 写入与匿名 GET 回读、排查 403/SignatureDoesNotMatch，以及写入 GitHub production 环境的 OSS 变量与密钥。当用户说「建 OSS 子账号」「配 OSS 权限」「校验 OSS 读写」「排查 OSS 403」「阿里云 OSS 工具」时使用。不用于完整 macOS 桌面端签名公证发版全流程（改用 macos-desktop-launch）或 Hero 宣传页开发（改用 hero-pages）。
 ---
 
 # 阿里云 OSS 工具
+
+> [!IMPORTANT]
+> **最高优先级红线（始终生效）**：
+> 1. **公开仓库零敏感信息**：绝不写入主账号 UID、真实 AccessKey、私有 IP 或服务器绝对路径；AccessKey 仅由持有人在隐藏终端输入，原件存 1Password。
+> 2. **改动必先实测探活**：每次新增或修改 OSS RAM 写权限 / Bucket Policy 匿名读策略后、发起门户发布前，必须先跑 `oss_verify.py probe --write-test` 实测 PUT + 匿名 GET 均通过。
 
 为各项目（桌面端分发、Hero 静态页制品交付、业务媒体/备份上传）提供统一的阿里云 OSS 最小权限配置流程与校验脚本。
 

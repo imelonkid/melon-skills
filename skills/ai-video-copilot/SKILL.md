@@ -1,9 +1,14 @@
 ---
 name: ai-video-copilot
-description: 基于 Google 全家桶（Antigravity + Google AI Ultra + Google Cloud 每月 $40 赠金 + 本地 FFmpeg）的通用 AI 影片生产工作流，内置独立视频项目目录规范、成本分层与超额主动熔断机制。适用于制作任意题材的 AI 短片、宣传片、动画或分镜样片；当用户要策划剧本分镜、在 Google 生态内生图/生视频/配音、查询并控制 Ultra 订阅积分或每月 $40 美元赠金余额、或在超额时主动中断任务时触发。
+description: 基于 Google 全家桶（Antigravity + Google AI Ultra + Google Cloud 每月 $40 赠金 + 本地 FFmpeg）的通用 AI 影片生产工作流，内置独立视频项目目录规范、成本分层与超额主动熔断机制。适用于制作任意题材的 AI 短片、宣传片、动画或分镜样片；当用户要策划剧本分镜、在 Google 生态内生图/生视频/配音、查询并控制 Ultra 订阅积分或每月 $40 美元赠金余额、或在超额时主动中断任务时触发。不用于产品 Hero 宣传页维护（改用 hero-pages）或纯阿里云 OSS 权限配置（改用 aliyun-oss-tools）。
 ---
 
 # ai-video-copilot（Google 全家桶通用 AI 制片 Skill）
+
+> [!IMPORTANT]
+> **最高优先级红线（始终生效）**：
+> 1. **严禁包外扣费（守住信用卡）**：仅允许在 Google AI Ultra 订阅积分与每月 \$40 云端赠金包内消耗；Ultra 积分仅限网页端/客户端/内置生图，API 无法扣除；凡可能产生包外金额或无法确认余额的操作，必须立马阻断并警告。
+> 2. **物料彻底隔离**：严禁将任何特定影片的物料写入 Skill 目录或公共脚本目录。
 
 以「用户当导演把关，Agent 当技术制片兼剪辑师」的 Copilot 模式，完全基于 **Google 全家桶 + 本地 FFmpeg** 生产任意题材的 AI 影片。通过**Skill 与影片物料彻底解耦 + 标准项目目录结构 + 视觉圣经 + 预算守卫熔断**，确保多部影片互不干扰、成片质量可控、每月 \$40 赠金与 Ultra 积分不超支。
 

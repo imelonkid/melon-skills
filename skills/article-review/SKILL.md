@@ -1,9 +1,14 @@
 ---
 name: article-review
-description: 审阅「朝花夕拾」博客（melonkid.cn）待发布的文章——错别字、语病、文笔与风格。只审新增或改动过的，已审且未变的自动跳过。用户说「审一下文章」「检查文章」「看看有没有错别字」「/article-review」时使用。
+description: 审阅「朝花夕拾」博客（melonkid.cn）待发布的文章——错别字、语病、文笔与风格。只审新增或改动过的，已审且未变的自动跳过。用户说「审一下文章」「检查文章」「看看有没有错别字」「/article-review」时使用。不用于产品 Hero 宣传页维护（改用 hero-pages）或项目运维基线检查（改用 project-init）。
 ---
 
 # 文章审阅
+
+> [!IMPORTANT]
+> **最高优先级红线（始终生效）**：
+> 1. **笔记是唯一事实来源**：绝不直接修改 `src/content/posts/` 下的同步产物，所有正文修订必须改在 Obsidian 笔记源文件。
+> 2. **只给建议，先落待审 commit**：未经用户明确要求不直接改稿，且所有改动必须形成可逐字查看 diff 的待审 commit；路径一律从环境变量读取，严禁猜测。
 
 > 依赖的路径全部来自环境变量（定义在 `~/.zsh/conf.d/ops.zsh`）：`$BLOG_REPO` 博客仓库、`$BLOG_VAULT` Obsidian 笔记仓库、`$BLOG_SRC` 草稿目录。
 > 先 `zsh -ic 'echo $BLOG_REPO $BLOG_VAULT'` 确认，缺了就提示用户，**不要猜路径**。审阅脚本（`review-scan.mjs`、`review-diff.mjs`）在博客仓库里，不在本 skill 里。

@@ -1,9 +1,14 @@
 ---
 name: server-ops
-description: melonkid 的多云服务器运维（阿里云、腾讯云、京东云）。查看主机与容器状态、业务探活、排查故障、部署服务、初始化新主机、核查安全基线、备份与灾备、ICP 接入时使用。涉及 1Panel、Beszel、Gatus、WireGuard、SSH 隧道、云厂商安全组、docker compose 的操作都归这里。
+description: melonkid 的多云服务器运维（阿里云、腾讯云、京东云）。查看主机与容器状态、业务探活、排查故障、部署服务、初始化新主机、核查安全基线、备份与灾备、ICP 接入时使用。涉及 1Panel、Beszel、Gatus、WireGuard、SSH 隧道、云厂商安全组、docker compose 的操作都归这里。不用于新建项目目录骨架与基线接入（改用 project-init）、纯 OSS RAM 策略配置（改用 aliyun-oss-tools）或 macOS 桌面应用发版（改用 macos-desktop-launch）。
 ---
 
 # 多云服务器运维
+
+> [!IMPORTANT]
+> **最高优先级红线（始终生效）**：
+> 1. **动手前先拿真实坐标**：所有主机别名、IP、端口与事实均从本机环境变量及 `$OPS_REPO` 读取，严禁凭记忆猜坐标或将私有坐标写入公开仓库。
+> 2. **安全与发布底线**：不手动在服务器改镜像标签或 compose；密码、sudo 与云控制台敏感操作交由用户本人执行；有状态服务严禁多站点同时写。
 
 ## 先拿到坐标
 
