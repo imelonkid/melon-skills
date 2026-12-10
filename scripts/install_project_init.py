@@ -87,8 +87,8 @@ def install(home):
     if not (target / "SKILL.md").is_file():
         raise SystemExit(f"main 缺少 project-init 入口：{target}")
     install_agent(home, pull)
-    for name in (".codex", ".claude"):
-        install_link(home / name, target)
+    for rel in (".codex", ".claude", ".gemini/config"):
+        install_link(home / rel, target)
 
 
 if __name__ == "__main__":

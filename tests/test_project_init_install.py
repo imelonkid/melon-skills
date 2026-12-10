@@ -27,6 +27,7 @@ class ProjectInitInstallTest(unittest.TestCase):
             claude = home / ".claude/skills/project-init"
             claude.parent.mkdir(parents=True)
             claude.symlink_to(skill, target_is_directory=True)
+            gemini = home / ".gemini/config/skills/project-init"
 
             env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                    "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{upstream}.insteadOf",
@@ -34,6 +35,7 @@ class ProjectInitInstallTest(unittest.TestCase):
             with patch.dict(os.environ, env), patch.object(installer, "LAUNCHCTL", "/usr/bin/true"):
                 installer.install(home)
                 self.assertTrue(codex.samefile(claude))
+                self.assertTrue(gemini.samefile(claude))
                 self.assertFalse(claude.samefile(skill))
                 plist = home / "Library/LaunchAgents" / f"{installer.LABEL}.plist"
                 job = plistlib.loads(plist.read_bytes())
@@ -42,7 +44,7 @@ class ProjectInitInstallTest(unittest.TestCase):
                 (skill / "SKILL.md").write_text("merged")
                 self.commit(upstream)
                 subprocess.run(job["ProgramArguments"], check=True)
-                for link in (codex, claude):
+                for link in (codex, claude, gemini):
                     self.assertEqual((link / "SKILL.md").read_text(), "merged")
                 installer.install(home)
                 for name in (".codex", ".claude"):
@@ -52,6 +54,7 @@ class ProjectInitInstallTest(unittest.TestCase):
                         self.assertEqual((backups[0] / "local.txt").read_text(), "preserve")
                     else:
                         self.assertEqual(backups[0].readlink(), skill)
+                self.assertEqual(list((home / ".gemini/config/skills-backup").glob("*/project-init")), [])
                 upstream.rename(root / "offline")
                 result = subprocess.run(job["ProgramArguments"], stderr=subprocess.PIPE)
                 self.assertNotEqual(result.returncode, 0)
