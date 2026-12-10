@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 影片生产 · melon-skills</title>
+<script>try{var t=localStorage.getItem('ms-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="ai-video-copilot">
+<div class="layout">
+
+<nav class="toc" aria-label="目录"><noscript><a href="../index.html">首页</a></noscript></nav>
+
+<main>
+
+<header class="hero" id="overview">
+  <div class="kicker">SKILL · AI-VIDEO-COPILOT</div>
+  <h1>AI 影片生产（Google 全家桶）</h1>
+  <p class="lead">以「用户当导演把关，Agent 当技术制片兼剪辑师」的 Copilot 模式，基于 Google 全家桶与本地 FFmpeg 生产任意题材的 AI 短片：独立项目目录隔离、视觉圣经防跳戏、Ultra 积分与每月 $40 赠金预算熔断、暖米白审片看板与递增版本导出。</p>
+  <div class="stats">
+    <div class="stat"><b>目录隔离</b><span>每片独立项目目录</span></div>
+    <div class="stat"><b>超额熔断</b><span>预检不通过主动中断</span></div>
+    <div class="stat"><b>本地渲染</b><span>FFmpeg 零云端费用</span></div>
+    <div class="stat"><b>局部返工</b><span>单镜修改不推翻全片</span></div>
+  </div>
+</header>
+
+<section id="trigger" data-toc="什么时候用">
+  <h2>什么时候用</h2>
+  <div class="flow"><span class="s">制作 AI 短片</span><span class="s">策划分镜脚本</span><span class="s">生成审片看板</span><span class="s">控制 Ultra / $40 额度</span><span class="s">本地 FFmpeg 剪辑</span></div>
+  <p class="intro">适用于在 Google 生态（Antigravity、Google AI Ultra / Flow / Gemini、Google Cloud）内制作任意题材的短片、产品宣传片、动画或分镜样片。所有具体影片物料均保存在导演指定的独立项目目录中，绝不污染技能库。</p>
+</section>
+
+<section id="scripts" data-toc="内置脚本">
+  <h2>统一工具脚本（<code>scripts/</code>）</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>脚本</th><th>用途</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>init_project.py</code></td><td>初始化影片目录</td><td>按标准骨架生成 <code>storyboard.json</code>、<code>budget.json</code>、<code>assets/</code> 与 <code>output/</code></td></tr>
+      <tr><td><code>quota_guard.py</code></td><td>额度预检与硬熔断</td><td>支持 <code>status</code> / <code>check</code> / <code>record</code> / <code>sync</code>，涵盖 Ultra 积分台账与 GCP BigQuery 账单查询</td></tr>
+      <tr><td><code>build_preview.py</code></td><td>生成审片看板</td><td>输出暖米白编辑风 <code>preview.html</code>，展示视觉圣经、底图/视频就绪度与一键复制 Prompt</td></tr>
+      <tr><td><code>render.py</code></td><td>本地 FFmpeg 渲染</td><td>自动校验素材时长、执行 <code>xfade</code> 转场与原声/BGM 混音，导出 <code>yuv420p</code> + <code>faststart</code> 的 <code>vN.mp4</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="flow" data-toc="分阶段流程">
+  <h2>分阶段制片流程</h2>
+  <ol class="steps">
+    <li><h4>Phase 1 · 确认目录与分镜编排</h4><p>先与导演确认独立的 <code>&lt;video_project_dir&gt;</code> 与项目名，初始化目录后写入视觉圣经（<code>style_guide</code>）、角色锚点（<code>characters</code>）、分镜与音轨骨架，并校准当前额度。</p></li>
+    <li><h4>Phase 2 · 关键帧底图审片</h4><p>小批量优先使用内置生图，大批量使用 Flow / Gemini / Imagen；归档底图至 <code>assets/images/shot_XX.png</code> 并刷新 <code>preview.html</code> 供导演审定。</p></li>
+    <li><h4>Phase 3 · 动态视频生成</h4><p>生成前先运行 <code>quota_guard.py check</code>，遵循先低清试错、满意后升清原则，归档至 <code>assets/videos/shot_XX.mp4</code> 并记账。</p></li>
+    <li><h4>Phase 4–5 · 音频对齐与本地渲染</h4><p>对齐 BGM / VO / SFX 或开启原声开关，运行 <code>render.py</code> 导出递增版本 <code>output/v1.mp4</code>、<code>v2.mp4</code>…，支持按镜头局部返工。</p></li>
+  </ol>
+  <footer>melon-skills · <a href="../skills/ai-video-copilot/SKILL.md">查看完整 SKILL.md</a> · 行为以 SKILL.md 为准</footer>
+</section>
+
+</main>
+</div>
+<script src="site.js"></script>
+</body>
+</html>
