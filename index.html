@@ -102,6 +102,8 @@
     <li><h4>克隆</h4><pre>git clone git@github.com:imelonkid/melon-skills.git ~/Workspace/melon-skills</pre></li>
     <li><h4>安装</h4><pre>~/Workspace/melon-skills/install.sh</pre><p>macOS 上的 Codex 和 Claude 共用一份 <code>project-init</code>，登录时和每 15 分钟从 <code>main</code> 快进更新，与 CI 使用相同来源。切换前各自备份原入口。其他 Claude skills 链接到工作区，提交前启用敏感信息扫描。</p></li>
     <li><h4>确认环境变量</h4><pre>zsh -ic 'echo $OPS_REPO $SKILLS_REPO $OPS_SITES'</pre><p>为空说明还没装私有仓库的 <code>ops.zsh</code>，先按 melon-ops 的 <code>workstation/README.md</code> 初始化。</p></li>
+    <li><h4>多平台一键安装（可选）</h4><pre>agy plugin install https://github.com/imelonkid/melon-skills
+npx skills add imelonkid/melon-skills --list</pre><p>仓库根目录已内置 Antigravity、Claude Code、Cursor、OpenAI Codex 声明式清单，同一份 <code>skills/</code> 六端通用；主力开发机仍推荐用 <code>install.sh</code> 软链获得最实时的同步体验。</p></li>
   </ol>
   <div class="callout info"><span class="ic">ℹ️</span><p><b>开发建项基线请使用工作区。</b>在工作区修改模板并提交 PR。合并后本机自动拉取，离线时继续使用已下载的版本。</p></div>
 </section>
@@ -147,6 +149,7 @@
       <tr><td>新增 / 改名 / 删除 skill</td><td><code>README.md</code> 表格、<code>site/site.js</code> 的 <code>SKILLS</code>、<code>site/&lt;名&gt;.html</code>、本页 <code>&lt;noscript&gt;</code></td></tr>
       <tr><td>依赖的环境变量</td><td><code>SKILL.md</code>、介绍页、本页「环境变量」、私有仓库 <code>ops.zsh</code></td></tr>
       <tr><td>安装方式 / 仓库结构</td><td><code>README.md</code>、本页「安装」、<code>AGENTS.md</code></td></tr>
+      <tr><td>多平台插件版本号</td><td>同步更新全部 6 份 manifest 的 <code>version</code>（<code>tests/test_manifests.py</code> 校验一致）</td></tr>
       <tr><td>敏感信息规则</td><td><code>AGENTS.md</code>、<code>scan-secrets.sh</code>、本页「敏感信息防线」</td></tr>
     </tbody>
   </table></div>

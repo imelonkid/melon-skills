@@ -18,6 +18,11 @@ melonkid 的 Claude Code skills。**公开仓库**。每个 skill 一个目录�
 skills/<名>/SKILL.md        必需：frontmatter（name、description）+ 正文
 skills/<名>/scripts/        可选：可执行脚本，默认只读
 skills/<名>/templates/      可选：模板，占位符写成 __大写__
+plugin.json                 Antigravity 插件清单（指向同级 skills/）
+.claude-plugin/             Claude Code 插件与市场清单（plugin.json、marketplace.json）
+.cursor-plugin/plugin.json  Cursor 插件清单（显式指向 ./skills）
+.codex-plugin/plugin.json   OpenAI Codex 插件清单（显式指向 ./skills）
+.agents/plugins/            OpenAI Codex / Agent 市场清单（marketplace.json）
 index.html                  项目说明首页（给人看）
 site/<名>.html              每个 skill 的介绍页
 site/site.js                skill 清单（首页卡片和顶部菜单都从这里生成）
@@ -56,6 +61,7 @@ install.sh                  安装建项基线、软链其他 Claude skills、�
 | 新增 / 改名 / 删除 skill | `README.md` 表格、`site/site.js` 的 `SKILLS`、新建或删除 `site/<名>.html`、`index.html` 的 `<noscript>` 链接 |
 | 依赖的环境变量 | `SKILL.md`、`site/<名>.html`、`index.html`「环境变量」表、私有仓库 `ops.zsh` |
 | 安装方式 / 仓库结构 | `README.md`、`index.html`「安装」、本文件 |
+| 多平台插件发版版本号 | 同步更新全部 6 份 manifest 的 `version` 字段（由 `tests/test_manifests.py` 校验一致性） |
 | 敏感信息规则 | 本文件、`scripts/scan-secrets.sh`、`index.html`「敏感信息防线」 |
 
 提交前自查：`git diff --stat` 里如果只有代码没有文档，多半漏了。
