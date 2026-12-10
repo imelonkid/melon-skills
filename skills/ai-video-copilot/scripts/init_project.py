@@ -57,7 +57,7 @@ def build_budget_template(project_name: str, billing_month: str) -> dict:
 
 
 def init_project(project_dir: Path, project_name: str, resolution: str, fps: int, force: bool = False) -> None:
-    for sub in ("assets/images", "assets/videos", "assets/audio", "output"):
+    for sub in ("assets/refs", "assets/images", "assets/videos", "assets/audio", "output"):
         (project_dir / sub).mkdir(parents=True, exist_ok=True)
 
     sb_path = project_dir / "storyboard.json"
