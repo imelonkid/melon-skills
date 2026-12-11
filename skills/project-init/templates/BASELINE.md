@@ -197,6 +197,8 @@
 
 ## 变更
 
+- **v6 增补**（2026-12-11）：细化运行密钥分工——仅外部凭据、持久化数据加密主密码（如数据库/restic 密码）与人工登录凭据须存入 1Password；**仅用于单机临时签名或当日去重盐、丢失或重装后可随时随机重建且不影响历史数据与外部系统的一次性随机密钥**，免入 1Password，直接在目标主机静默随机生成写入 `.env`（`0600`，全程零回显、不进对话与日志），在私有注册表标注为 `host-generated`。不升基线版本号。
+
 - **v6 增补**（2026-11-27）：Hero 宣传页补充统一多站静态仓库 `imelonkid/melon-pages` 架构（`site/<域名>/`、`site/shared/`、根 `site/index.html`、`sites.yaml`）与边缘零进程路由规则（纯 Hero `hero-pages.conf` 显式 `map $host` 白名单、混合域名 `<域名>.conf` + `/.page-release.json` `alias`），并新增专用维护技能 `hero-pages`。保持对单仓 `TYPE=page`、`check-hero.py` 与存量 `deploy-page.sh` 的向后兼容；不升基线版本号。
 
 - **v6**（2026-11-24）：新业务从首次上线起使用 r-nacos 维护普通运行配置。存量业务从 GitHub 变量、主机 `.env` 等现有来源分批迁移，核对并验证每批实际生效后停用旧写入入口。运行密钥留在 1Password，发布密钥使用 GitHub Secrets。详见运维仓库 `docs/12-config-center.md`。
