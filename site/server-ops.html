@@ -102,7 +102,7 @@
     <div class="pr"><h4>8 · 重点业务先备份再动</h4><p>数据库变更先 <code>mysqldump --single-transaction</code>，再确认。</p></div>
     <div class="pr"><h4>9 · 有状态服务不多点写</h4><p>切主备先隔离旧主，由第三站点裁判。</p></div>
     <div class="pr"><h4>10 · 线上内容可能不在 git</h4><p>别从干净 checkout 做 <code>rsync --delete</code>。</p></div>
-    <div class="pr"><h4>11 · 密码只由用户本人输入</h4><p>sudo 密码、验证码、证件都交给用户。</p></div>
+    <div class="pr"><h4>11 · 密码只由用户本人输入</h4><p>sudo 密码、验证码、外部/核心密钥交用户维护；仅可重建的一次性随机盐可在主机静默随机生成（<code>0600</code>，零回显，免入 1Password）。</p></div>
   </div>
   <footer>melon-skills · <a href="https://github.com/imelonkid/melon-skills/tree/main/skills/server-ops">skills/server-ops</a> · 行为以 SKILL.md 为准，本页与之冲突时修正本页</footer>
 </section>

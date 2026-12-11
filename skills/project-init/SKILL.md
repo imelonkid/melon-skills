@@ -143,7 +143,7 @@ cp <skill>/templates/gitignore .gitignore     # 再按技术栈追加
 
 - 新业务从首次上线起在 r-nacos 维护普通运行配置。在私有注册表的 `deploy.config_center` 登记命名空间、分组、Data ID、读取方式及生效时机。文件交付沿用应用支持的格式。无普通运行配置的服务跳过此项。
 - 接入存量业务时，按项目、按配置项分批切换。每批核对应用实际读取结果后停用对应旧写入入口，其余配置沿用现有来源。操作步骤见运维仓库 `docs/12-config-center.md`。
-- 运行密钥由用户维护在 1Password `ops/<名>/prod` 并安全注入，发布密钥使用 GitHub Secrets。CI 读取已由配置中心管理的发布变量时，写清同步到 GitHub 环境副本的方式。
+- 运行密钥分级管理：外部凭据、持久化数据加密主密码（数据库密码、restic 密码等）与人工登录凭据由用户维护在 1Password `ops/<名>/prod` 并安全注入；**可重建的一次性随机盐 / 内部无状态签名密钥**（丢失或重装主机后直接重新随机生成不影响历史数据与外部系统）免入 1Password，上线初始化时直接在目标主机静默随机生成写入 `.env`（`0600`，零回显、不进对话），在注册表记为 `host-generated`。发布密钥使用 GitHub Secrets。CI 读取已由配置中心管理的发布变量时，写清同步到 GitHub 环境副本的方式。
 
 #### 发布与回滚：一律走 tag，只在线上（§5.1、§9.3）
 
@@ -274,7 +274,7 @@ git remote set-url origin git@github.com:imelonkid/<名>.git                 # �
 1. 仓库地址、可见性、已推送的提交；定级结果（tier / dr_level / 主·备·裁判站点）；
 2. check.sh 结果；
 3. **需要用户本人做的事**：
-   - 1Password 创建 `ops/<名>/prod`；
+   - 1Password 创建 `ops/<名>/prod`（仅存外部凭据与持久化核心密钥；可重建的一次性随机盐/内部盐免入 1Password，由上线步骤在目标主机静默随机生成）；
    - 服务器建目录（sudo 要密码的主机由用户执行）：`sudo mkdir -p /opt/<名>/data`；
    - 域名：确认主、备站点 ICP 接入；DNS TTL ≤ 300；反向代理与证书；
 4. **上线时**（用 server-ops skill，初始化阶段不碰服务器），按规范 §9.2 + 运维手册「部署新服务」逐项完成：

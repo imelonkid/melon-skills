@@ -265,7 +265,7 @@
 <section id="handoff" data-toc="交给用户的事">
   <h2>交给用户的事</h2>
   <ol class="steps">
-    <li><h4>1Password 条目 <span class="who me">用户</span></h4><p>创建 <code>ops/&lt;名&gt;/prod</code>，填写运行密钥。Claude 不经手密钥值。</p></li>
+    <li><h4>1Password 条目 <span class="who me">用户</span></h4><p>仅外部凭据与持久化核心运行密钥建 <code>ops/&lt;名&gt;/prod</code>（Claude 不经手密钥值）；可重建的一次性随机盐免入 1Password，上线时在目标主机静默随机生成。</p></li>
     <li><h4>服务器目录 <span class="who me">用户</span></h4><p><code>/opt/&lt;名&gt;/data</code>；sudo 要密码的主机由用户执行。</p></li>
     <li><h4>域名 <span class="who me">用户</span></h4><p>主、备站点 ICP 接入；DNS TTL ≤ 300；反向代理与证书。</p></li>
     <li><h4>上线准入 <span class="who ai">Claude</span></h4><p>用 <a href="server-ops.html">server-ops</a>：首次备份 + 恢复验证、备份心跳、Gatus 探活与告警实测、<code>panel</code> 索引、主机档案、注册表改 active。</p></li>
