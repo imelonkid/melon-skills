@@ -10,7 +10,8 @@
 | [`macos-desktop-launch`](skills/macos-desktop-launch/SKILL.md) | 通过门户发布 macOS 桌面 App，复用 `aliyun-oss-tools` 验证 OSS 读写，核对 Developer ID 签名、公证、版本清单和最终安装包 |
 | [`server-ops`](skills/server-ops/SKILL.md) | 多云服务器运维：巡检、排障、部署、基线收敛、灾备。坐标来自环境变量，事实在私有仓库 |
 | [`article-review`](skills/article-review/SKILL.md) | 博客文章发布前审阅：错别字、语病、文笔、标签、图片；产出待审 commit 与逐字 diff |
-| [`ai-video-copilot`](skills/ai-video-copilot/SKILL.md) | Google 全家桶通用 AI 影片生产工作流：独立影片目录初始化、视觉圣经与分镜编排、暖米白审片看板、Ultra 积分与每月 $40 赠金超额熔断、本地 FFmpeg 渲染 |
+
+> AI 视觉与多媒体创作类技能（如 `ai-video-studio` 等）已独立拆分至公开仓库 [imelonkid/melon-art-skills](https://github.com/imelonkid/melon-art-skills)，本仓库聚焦研发基线、运维与发布工程技能。
 
 图文介绍：用浏览器打开仓库根目录的 [`index.html`](index.html)，顶部菜单可跳到每个 skill 的介绍页。
 

@@ -6,7 +6,6 @@ const SKILLS = [
   { id: 'macos-desktop-launch', name: 'macOS 桌面上线', summary: '从门户发布正式签名的桌面 App，复用 aliyun-oss-tools 核对下载权限，验证版本标签和用户拿到的安装包。', tags: ['macOS', 'OSS', '发布'] },
   { id: 'server-ops', name: '服务器运维', summary: '多云服务器的巡检、排障、部署、基线收敛与灾备。坐标全部来自环境变量，事实在私有仓库。', tags: ['ssh', '监控', '基线'] },
   { id: 'article-review', name: '文章审阅', summary: '博客发布前的审阅：错别字、语病、文笔、标签与图片，产出可逐字对比的待审 commit。', tags: ['博客', 'Obsidian', '写作'] },
-  { id: 'ai-video-copilot', name: 'AI 影片生产', summary: 'Google 全家桶通用 AI 影片生产工作流：独立项目目录、视觉圣经、暖米白审片看板、Ultra 积分与每月 $40 赠金熔断、本地 FFmpeg 渲染。', tags: ['Google', 'FFmpeg', '视频'] },
 ];
 const VERSION = 'v1.0 · 2026-10-12';
 
