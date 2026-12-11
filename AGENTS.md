@@ -6,8 +6,8 @@
 
 项目地图见运维仓库 `$OPS_REPO/docs/09-projects.md`。
 
-- **本项目负责**：Claude skills（`skills/`）、安装脚本、介绍页（`index.html`、`site/`）、提交前的敏感信息扫描
-- **本项目不负责**：运维事实与坐标（→ melon-ops，运行时读 `$OPS_REPO` 与环境变量）；流水线（→ melon-ci）；门户（→ melon-portal）
+- **本项目负责**：研发与运维工程类 Claude skills（`skills/`）、安装脚本、介绍页（`index.html`、`site/`）、提交前的敏感信息扫描
+- **本项目不负责**：AI 视觉与多媒体创作类技能（→ `melon-art-skills`）；运维事实与坐标（→ melon-ops，运行时读 `$OPS_REPO` 与环境变量）；流水线（→ melon-ci）；门户（→ melon-portal）
 - **契约**：skill 读的环境变量名（`ops.zsh` 里定义）与运维仓库的文档路径；改名两边同日提交
 
 ## 这是什么
