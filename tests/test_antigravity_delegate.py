@@ -67,6 +67,9 @@ if case == 'malformed':
 result = dict(conversation_id='other' if case == 'crossed' else 'turn1',
               response=' ' if case == 'empty' else content,
               status='ERROR' if case == 'failed' else 'SUCCESS')
+if case == 'usage':
+    result['usage'] = dict(input_tokens=8, output_tokens=0, total_tokens=8, extra='hidden_payload',
+                           thinking_tokens=False, cache_read_tokens=-1)
 if case == 'denied':
     result['denied_actions'] = [{'action':'command','display_name':'hidden_payload'}]
 event('result',result=result)
@@ -101,6 +104,11 @@ class DelegateTest(unittest.TestCase):
         self.assertEqual(events[2]["file"], "README.md")
         self.assertEqual(events[-1]["tools"], ["read_file"])
         self.assertEqual(events[-1]["outcome"], "待复核")
+
+    def test_usage(self):
+        self.assertEqual(self.launch("usage")[1][-1]["usage"],
+                         dict(input_tokens=8, output_tokens=0, total_tokens=8))
+        self.assertNotIn("usage", self.launch("read")[1][-1])
 
     def test_model_selection(self):
         self.assertEqual(self.launch("selected")[1][-1]["selected_model"], "Gemini Test (Low)")

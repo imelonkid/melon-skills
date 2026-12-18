@@ -39,7 +39,7 @@
   <ol class="steps">
     <li><h4>确认项目</h4><p>从 <code>init</code> 核对工作目录，记下本次会话 ID。</p></li>
     <li><h4>检查执行记录</h4><p>从 <code>step_update</code> 查看工具实际读了哪些文件，有没有报错或被拒绝。</p></li>
-    <li><h4>复核结论</h4><p>结合 <code>result</code>、拒绝记录和退出码，逐项对照源文件、代码差异或测试结果。未能核实的部分单独列出。可选字段 <code>selected_model</code> 记录本轮 CLI 明确送往后端的唯一模型选择，服务端实际路由仍需独立证据。</p></li>
+    <li><h4>复核结论</h4><p>结合 <code>result</code>、拒绝记录和退出码，逐项对照源文件、代码差异或测试结果。未能核实的部分单独列出。可选字段 <code>selected_model</code> 记录本轮 CLI 明确送往后端的唯一模型选择，服务端实际路由仍需独立证据。最终 result 可含 usage，保留 CLI 报告的输入、输出、思考、缓存读取和总 token 计数。分项可能重叠，缺失值不可视为零。</p></li>
   </ol>
   <div class="callout warn"><p>即使返回 <code>SUCCESS</code> 和退出码 0，如果关键工具调用被拒绝，或最终回答为空，这次验收仍未完成。</p></div>
 </section>

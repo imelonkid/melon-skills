@@ -156,6 +156,14 @@ class Turn:
         for path in sorted(self.unread):
             self.problems.append(f"缺少读取记录 {path.relative_to(self.args.cwd)}")
         metadata = {"selected_model": next(iter(self.models))} if len(self.models) == 1 else {}
+        # 只取最终汇总，避免重复累计 step_update 的计数。
+        usage = result.get("usage")
+        if isinstance(usage, dict):
+            counts = {k: usage[k] for k in ("input_tokens", "output_tokens", "thinking_tokens",
+                                            "cache_read_tokens", "total_tokens")
+                      if type(usage.get(k)) is int and usage[k] >= 0}
+            if counts:
+                metadata["usage"] = counts
         emit("result", **metadata, conversation_id=self.cid, status=result.get("status"), exit_code=code,
              duration_seconds=result.get("duration_seconds"), tools=sorted(self.completed),
              outcome="未完成" if self.problems else "待复核", problems=self.problems,
