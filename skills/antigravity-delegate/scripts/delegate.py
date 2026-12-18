@@ -16,6 +16,20 @@ import threading
 import time
 
 
+STAGE_MODELS = {
+    "design": "gemini-4-neon-high",
+    "architecture": "gemini-4-carbon-high",
+    "implement": "gemini-4-neon-medium",
+    "complex": "gemini-4-neon-high",
+    "rework": "gemini-4-neon-high",
+    "escalate": "gemini-4-carbon-high",
+    "review": "gemini-4-neon-high",
+    "maintenance": "gemini-4-hydrogen-medium",
+}
+READ_ONLY_STAGES = frozenset({"design", "architecture", "review"})
+EDIT_REQUIRED_STAGES = frozenset({"implement", "complex", "rework", "escalate"})
+
+
 def emit(event, **fields):
     print(json.dumps(dict(event=event, **fields), ensure_ascii=False), flush=True)
 
@@ -24,6 +38,8 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cwd", required=True, type=Path, help="目标项目目录")
     parser.add_argument("--conversation", help="要追加的原会话 ID")
+    parser.add_argument("--stage", choices=tuple(STAGE_MODELS), help="任务阶段预设模型与权限")
+    parser.add_argument("--model", help="显式指定模型 slug，优先于 --stage 预设")
     parser.add_argument("--timeout", type=int, default=180, help="单轮超时秒数")
     parser.add_argument("--edit", type=Path, action="append", default=[],
                         help="仅在已授权时列出允许编辑的相对路径，可重复")
@@ -37,6 +53,15 @@ def arguments():
         parser.error("请选择已有工作目录，超时秒数必须为正整数")
     if args.conversation is not None and (not args.conversation.strip() or args.conversation.startswith("-")):
         parser.error("请提供上次记录的会话 ID")
+    if args.model is not None:
+        args.model = args.model.strip()
+        if not args.model or args.model.startswith("-"):
+            parser.error("请提供有效的模型标识")
+    if args.stage in READ_ONLY_STAGES and args.edit:
+        parser.error(f"阶段 {args.stage} 为只读阶段，禁止使用 --edit")
+    if args.stage in EDIT_REQUIRED_STAGES and not args.edit:
+        parser.error(f"阶段 {args.stage} 必须通过 --edit 显式指定允许编辑的相对路径")
+    args.requested_model = args.model or (STAGE_MODELS[args.stage] if args.stage else None)
     for path in args.edit + args.require_read:
         target = (args.cwd / path).resolve()
         if path.is_absolute() or args.cwd not in target.parents:
@@ -59,6 +84,7 @@ class Turn:
     def __init__(self, args):
         self.args = args
         self.cid = None
+        self.model = None
         self.completed = set()
         self.unread = {(args.cwd / path).resolve() for path in args.require_read}
         self.problems = []
@@ -83,21 +109,32 @@ class Turn:
         if self.cid and item.get("conversation_id", self.cid) != self.cid:
             raise ValueError("事件不属于本次会话")
         if event == "init":
+            init_data = item["init"]
             cid = item.get("conversation_id")
-            cwd = item["init"]["cwd"]
+            cwd = init_data["cwd"]
             if not cid or self.cid or (self.args.conversation and self.args.conversation != cid):
                 raise ValueError("会话 ID 缺失、重复或与指定会话不符")
             if not cwd or Path(cwd).resolve() != self.args.cwd:
                 raise ValueError("实际工作目录与目标项目不符")
+            raw_model = init_data.get("model")
+            actual_model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            if self.args.requested_model:
+                if not actual_model:
+                    raise ValueError("init 事件缺少实际模型信息")
+                if actual_model != self.args.requested_model:
+                    raise ValueError(f"实际模型 {actual_model} 与请求模型 {self.args.requested_model} 不符")
             self.cid = cid
-            emit("init", conversation_id=cid, cwd=cwd)
+            self.model = actual_model
+            emit("init", conversation_id=cid, cwd=cwd, stage=self.args.stage,
+                 requested_model=self.args.requested_model, model=self.model)
         elif event == "step_update":
             step = item["step_update"]
             if not self.cid or step.get("conversation_id", self.cid) != self.cid:
                 raise ValueError("步骤不属于本次会话")
             state = step.get("state")
             tool = step.get("tool_name")
-            info = step.get("tool_info") or {}
+            raw_info = step.get("tool_info")
+            info = raw_info if isinstance(raw_info, dict) else {}
             if state in ("ERROR", "FAILED", "DENIED", "CANCELLED") or step.get("error") or info.get("error"):
                 self.problems.append(f"步骤失败 {tool or step.get('step_type')}")
                 return
@@ -108,8 +145,9 @@ class Turn:
                 if tool:
                     data["tool"] = tool
                 if tool == "read_file":
-                    path = info.get("parameters", {}).get("Path")
-                    if path:
+                    params = info.get("parameters")
+                    path = params.get("Path") if isinstance(params, dict) else None
+                    if isinstance(path, str) and path:
                         resolved = (self.args.cwd / path).resolve()
                         if state == "DONE":
                             self.unread.discard(resolved)
@@ -153,17 +191,39 @@ class Turn:
             self.problems.append("未完成指定工具调用 " + ", ".join(missing))
         for path in sorted(self.unread):
             self.problems.append(f"缺少读取记录 {path.relative_to(self.args.cwd)}")
-        emit("result", conversation_id=self.cid, status=result.get("status"), exit_code=code,
+        emit("result", conversation_id=self.cid, stage=self.args.stage,
+             requested_model=self.args.requested_model, model=self.model,
+             status=result.get("status"), exit_code=code,
              duration_seconds=result.get("duration_seconds"), tools=sorted(self.completed),
              outcome="未完成" if self.problems else "待复核", problems=self.problems,
              warnings=sorted(self.diagnostics), response=response if isinstance(response, str) else "")
         return int(bool(self.problems))
 
 
+def terminate_process_group(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        proc.wait()
+        return
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+
+
 def run(args):
     agy = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
     command = [agy, "--mode", "accept-edits" if args.edit else "plan",
                "--output-format", "stream-json", "--print-timeout", f"{args.timeout}s"]
+    if args.requested_model:
+        command.extend(["--model", args.requested_model])
     if args.conversation:
         command.extend(["--conversation", args.conversation])
     turn = Turn(args)
@@ -201,13 +261,7 @@ def run(args):
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             turn.problems.append(str(e) if isinstance(e, ValueError) else "事件格式异常")
         finally:
-            if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGTERM)
-                try:
-                    proc.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait()
+            terminate_process_group(proc)
         with errors.open(encoding="utf-8", errors="replace") as stream:
             for line in stream:
                 if "operation not permitted" in line.lower():

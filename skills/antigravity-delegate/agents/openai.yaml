@@ -1,4 +1,4 @@
 interface:
   display_name: "委派给 Antigravity"
-  short_description: "向本机 Antigravity 委派任务，跟踪执行并核对结果"
-  default_prompt: "请用 $antigravity-delegate 让 Antigravity 只读审查当前改动，等它完成后核实问题并给出结论。"
+  short_description: "按阶段委派方案和开发，跟踪返工、独立审查与产品验收"
+  default_prompt: "请用 $antigravity-delegate 按委派流程处理当前需求，先明确验收标准，再分配方案和实现，复核后汇总结果。"

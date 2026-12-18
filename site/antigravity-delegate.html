@@ -17,38 +17,54 @@
 <header class="hero" id="overview">
   <div class="kicker">SKILL · ANTIGRAVITY-DELEGATE</div>
   <h1>委派给 Antigravity</h1>
-  <p class="lead">在 Codex 或 Claude Code 里说明任务和范围。当前助手通过本机已登录的 <code>agy</code> 发出任务，跟踪执行过程，再核实 Antigravity 的回答。你可以留在原对话里等结果。</p>
+  <p class="lead">可以只请 Antigravity 检查一处改动，也可以从需求开始，由 Codex 跟进方案、开发、返工和交付。你留在原对话里看进度和验收结果。</p>
 </header>
 
-<section id="examples" data-toc="委派示例">
-  <h2>委派示例</h2>
-  <p class="intro">默认只读。可以直接点名 Antigravity。使用 Codex 时，在 <code>$</code> 菜单里选择对应技能。下面的例子适用于仓库软链，单独复制时可用 <code>$antigravity-delegate</code>。</p>
+<section id="examples" data-toc="怎么开始">
+  <h2>怎么开始</h2>
   <div class="cmds">
-    <div class="cmd"><div class="t">自然语言 · 独立审查</div>
-      <pre>让 Antigravity 只读审查本次改动，列出缺少测试的地方。等它完成后，核对每一项再汇总。</pre>
+    <div class="cmd"><div class="t">单次只读审查</div>
+      <pre>让 Neon 只读复核当前改动，找出缺少测试的分支。请核对它的结论再汇总。</pre>
     </div>
-    <div class="cmd"><div class="t">指定技能 · 核对文档</div>
-      <pre>$melon-skills:antigravity-delegate 只读对照 README.md 和 install.sh，检查安装说明是否准确。请标出不一致的行。</pre>
+    <div class="cmd"><div class="t">完整研发</div>
+      <pre>按委派流程给编辑器增加双栏联动滚动。让 Carbon 出方案，Neon 实现。验收通过后提 PR，暂不合并。</pre>
     </div>
   </div>
+  <p>在 Codex 的 <code>$</code> 菜单里可选择 <code>melon-skills:antigravity-delegate</code>。单独复制技能时，名称为 <code>antigravity-delegate</code>。</p>
 </section>
 
-<section id="check" data-toc="跟踪与验收">
-  <h2>跟踪与验收</h2>
-  <p class="intro">当前助手监听 <code>stream-json</code> 事件，等待进程退出后核对结果。</p>
+<section id="delivery" data-toc="研发分工">
+  <h2>研发分工</h2>
   <ol class="steps">
-    <li><h4>确认项目</h4><p>从 <code>init</code> 核对工作目录，记下本次会话 ID。</p></li>
-    <li><h4>检查执行记录</h4><p>从 <code>step_update</code> 查看工具实际读了哪些文件，有没有报错或被拒绝。</p></li>
-    <li><h4>复核结论</h4><p>结合 <code>result</code>、拒绝记录和退出码，逐项对照源文件、代码差异或测试结果。未能核实的部分单独列出。</p></li>
+    <li><h4>Codex 写需求和验收标准</h4><p>先确定哪些行为要改变、哪些必须保留，以及如何逐项验证。</p></li>
+    <li><h4>Neon 或 Carbon 起草方案</h4><p>常规设计用 Neon High。涉及跨模块依赖或复杂架构时，用 Carbon High 分析接口、风险和取舍。</p></li>
+    <li><h4>Codex 审稿并拆分 Roadmap</h4><p>对照代码修正方案，按依赖安排里程碑，给每项指定修改范围和验收方法。</p></li>
+    <li><h4>Neon 实现代码并补测试</h4><p>默认使用 Neon Medium。复杂任务可选 High 或 XHigh。不同任务分开写，避免同时修改同一份文件。</p></li>
+    <li><h4>审查代码，实际操作产品</h4><p>Codex 核对差异并运行功能。若 Codex 参与编写代码，须先由 Neon High 独立审核，再由 Codex 验收产品。</p></li>
+    <li><h4>汇总并交付</h4><p>核对最终版本后，Codex 根据授权提交 PR、跟踪 CI，说明模型分工、返工记录、验收证据和剩余风险。默认不合并、不发布。</p></li>
   </ol>
-  <div class="callout warn"><p>即使返回 <code>SUCCESS</code> 和退出码 0，如果关键工具调用被拒绝，或最终回答为空，这次验收仍未完成。</p></div>
 </section>
 
-<section id="followup" data-toc="继续追问">
-  <h2>继续追问</h2>
-  <pre>接着上次安装说明的审查，让 Antigravity 指出哪个平台会受影响，并给出最小复现步骤。仍然只读。</pre>
-  <p>助手按上次记录的会话 ID 追问，避免误接其他项目的对话。若原会话未保存，会说明情况。Antigravity 直接执行分配给它的任务，不再转派。</p>
-  <footer><a href="../skills/antigravity-delegate/SKILL.md">查看技能说明与执行规则</a></footer>
+<section id="rework" data-toc="返工与升级">
+  <h2>同一问题怎样计算返工</h2>
+  <p class="intro">例如，双栏预览滚到了文末，编辑器却停在半页。每次检查都以实际修改过的版本为准。</p>
+  <ol class="steps">
+    <li><h4>初版未通过 · 0 次</h4><p>Codex 把复现步骤和预期位置交给 Neon。重复报告同一版不会增加次数。</p></li>
+    <li><h4>第一次修改未解决 · 1 次</h4><p>检查新版本的代码和滚动效果。问题仍在，再交给 Neon 修改。</p></li>
+    <li><h4>第二次修改仍未解决 · 2 次</h4><p>交给 Carbon High 或 Codex 接手。若升级后仍失败，停止返工并重新审视方案。</p></li>
+  </ol>
+  <div class="callout info"><p>网络超时、权限拒绝、没有产生改动都不占返工次数。代码变化后，旧版本的审核结果不能用于新版本。</p></div>
+</section>
+
+<section id="check" data-toc="工具与核验">
+  <h2>工具与核验</h2>
+  <p>用 <code>agy models</code> 查询本机可选模型。<code>delegate.py</code> 可按 <code>--stage</code> 选模，或用 <code>--model</code> 指定型号。只读审查不允许附带编辑权限。</p>
+  <pre>python3 skills/antigravity-delegate/scripts/delegate.py --cwd "$PWD" --stage review --require-read README.md &lt;&lt;'TASK'
+只用 read_file 核对 README.md 中的安装说明，标出适用平台。
+TASK</pre>
+  <p>脚本核对启动时的模型、目录和会话，跟踪工具执行，等到最终事件和进程退出。需要追问时按会话 ID 恢复。缺少历史会明确报告。</p>
+  <div class="callout warn"><p>委派成功只表示待复核。<code>workflow.py</code> 在项目外记录阶段、版本和返工次数，无法替代人工判断，也不会自动执行 GitHub 操作。</p></div>
+  <footer><a href="../skills/antigravity-delegate/SKILL.md">技能说明</a> · <a href="../skills/antigravity-delegate/references/workflow.md">验收记录操作说明</a></footer>
 </section>
 
 </main>
