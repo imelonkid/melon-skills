@@ -36,6 +36,10 @@ if case == 'lost':
 print('startup noise', file=sys.stderr)
 cwd = Path.cwd() if case != 'wrong_dir' else Path.cwd().parent
 event('init', conversation_id='turn1', init={'cwd':str(cwd)})
+if case in ('selected', 'conflict'):
+    line = '] Propagating selected model override to backend: label="Gemini Test (Low)"'
+    other = line.replace('Low','High') if case == 'conflict' else line
+    Path(flag('--log-file')).write_text('hidden_payload' + chr(10) + line + chr(10) + other)
 if case == 'history':
     Path(flag('--log-file')).write_text('Failed to save message for hidden_payload: operation not permitted')
 source = Path('install.sh' if case == 'wrong_file' else 'README.md')
@@ -97,6 +101,11 @@ class DelegateTest(unittest.TestCase):
         self.assertEqual(events[2]["file"], "README.md")
         self.assertEqual(events[-1]["tools"], ["read_file"])
         self.assertEqual(events[-1]["outcome"], "待复核")
+
+    def test_model_selection(self):
+        self.assertEqual(self.launch("selected")[1][-1]["selected_model"], "Gemini Test (Low)")
+        for case in ("conflict", "read"):
+            self.assertNotIn("selected_model", self.launch(case)[1][-1])
 
     def test_only_matching_reads_count(self):
         for case in ("no_path", "wrong_file", "mixed", "late", "stderr", "tool_error"):
