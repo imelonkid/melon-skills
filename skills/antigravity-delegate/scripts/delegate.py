@@ -25,9 +25,11 @@ STAGE_MODELS = {
     "escalate": "gemini-4-carbon-high",
     "review": "gemini-4-neon-high",
     "maintenance": "gemini-4-hydrogen-medium",
+    "swarm": "gemini-pro-orchestrator-neon",
 }
-READ_ONLY_STAGES = frozenset({"design", "architecture", "review"})
-EDIT_REQUIRED_STAGES = frozenset({"implement", "complex", "rework", "escalate"})
+SWARM_MODELS = frozenset({"gemini-pro-orchestrator-neon", "gemini-pro-orchestrator"})
+READ_ONLY_STAGES = frozenset({"design", "architecture", "escalate", "review"})
+EDIT_REQUIRED_STAGES = frozenset({"implement", "complex", "rework", "swarm"})
 
 
 def emit(event, **fields):
@@ -62,10 +64,22 @@ def arguments():
     if args.stage in EDIT_REQUIRED_STAGES and not args.edit:
         parser.error(f"阶段 {args.stage} 必须通过 --edit 显式指定允许编辑的相对路径")
     args.requested_model = args.model or (STAGE_MODELS[args.stage] if args.stage else None)
+    if args.stage == "swarm" and args.requested_model not in SWARM_MODELS:
+        parser.error("阶段 swarm 仅允许模型 gemini-pro-orchestrator-neon 或 gemini-pro-orchestrator")
     for path in args.edit + args.require_read:
         target = (args.cwd / path).resolve()
         if path.is_absolute() or args.cwd not in target.parents:
             parser.error("--edit 和 --require-read 必须指定项目内的相对路径")
+    if args.stage == "swarm":
+        edit_targets = [(args.cwd / path).resolve() for path in args.edit]
+        if len(edit_targets) < 2:
+            parser.error("阶段 swarm 至少需要两个不同且不嵌套的 --edit 文件")
+        if any(target.is_dir() for target in edit_targets):
+            parser.error("阶段 swarm 的 --edit 必须指定文件而非目录")
+        for idx, first in enumerate(edit_targets):
+            for second in edit_targets[idx + 1:]:
+                if first == second or first in second.parents or second in first.parents:
+                    parser.error("阶段 swarm 的 --edit 文件必须互不相同且互不嵌套")
     task = sys.stdin.read().strip()
     if not task:
         parser.error("请从标准输入提供本次任务")
@@ -73,8 +87,17 @@ def arguments():
     if args.edit:
         scope = "只允许编辑以下项目相对路径，保留已有改动：" + json.dumps(
             [str(p) for p in args.edit], ensure_ascii=False)
+    if args.stage == "swarm":
+        delegation = (
+            "本次允许一层原生 swarm 并行派发（使用原生 swarm 工具，action=add），"
+            "至少派发两名不同非空 name 的 worker 分别负责不同授权文件；"
+            "action=add 成功仅代表已派发待复核；"
+            "禁止递归委派，且必须将允许编辑范围与全部安全约束传递给每名 worker。"
+        )
+    else:
+        delegation = "直接执行本次委派，禁止再委派或调用其他代理。"
     args.prompt = (
-        "直接执行本次委派，禁止再委派或调用其他代理。" + scope +
+        delegation + scope +
         "不要读取凭据或无关数据，不要提交、推送、发布或修改授权配置。"
         "按证据回答，明确未执行或受阻部分，不输出秘密。\n\n" + task)
     return args
@@ -86,6 +109,8 @@ class Turn:
         self.cid = None
         self.model = None
         self.completed = set()
+        self.swarm_dispatch_steps = set()
+        self.swarm_dispatch_names = set()
         self.unread = {(args.cwd / path).resolve() for path in args.require_read}
         self.problems = []
         self.result = None
@@ -140,6 +165,22 @@ class Turn:
                 return
             if tool and state == "DONE":
                 self.completed.add(tool)
+                if tool == "swarm":
+                    step_index = step.get("step_index")
+                    params = info.get("parameters")
+                    action = params.get("action") if isinstance(params, dict) else None
+                    raw_name = params.get("name") if isinstance(params, dict) else None
+                    name = raw_name.strip() if isinstance(raw_name, str) else ""
+                    if (
+                        isinstance(step_index, int)
+                        and not isinstance(step_index, bool)
+                        and action == "add"
+                        and name
+                        and step_index not in self.swarm_dispatch_steps
+                        and name not in self.swarm_dispatch_names
+                    ):
+                        self.swarm_dispatch_steps.add(step_index)
+                        self.swarm_dispatch_names.add(name)
             if tool or state == "DONE":
                 data = dict(step=step.get("step_index"), kind=step.get("step_type"), state=state)
                 if tool:
@@ -189,6 +230,11 @@ class Turn:
         missing = sorted(set(self.args.require_tool) - self.completed)
         if missing:
             self.problems.append("未完成指定工具调用 " + ", ".join(missing))
+        if self.args.stage == "swarm" and len(self.swarm_dispatch_steps) < 2:
+            self.problems.append(
+                "阶段 swarm 缺少并行派发证据（仅代表已派发待复核，需至少 2 个不同 step_index 且不同非空 name 的"
+                f" swarm action=add DONE，实际 {len(self.swarm_dispatch_steps)}）"
+            )
         for path in sorted(self.unread):
             self.problems.append(f"缺少读取记录 {path.relative_to(self.args.cwd)}")
         emit("result", conversation_id=self.cid, stage=self.args.stage,

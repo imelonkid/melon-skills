@@ -10,7 +10,7 @@ Claude Code、Codex 和 Antigravity 共用的研发与运维技能。
 | [`macos-desktop-launch`](skills/macos-desktop-launch/SKILL.md) | 通过门户发布 macOS 桌面 App，复用 `aliyun-oss-tools` 验证 OSS 读写，核对 Developer ID 签名、公证、版本清单和最终安装包 |
 | [`server-ops`](skills/server-ops/SKILL.md) | 多云服务器运维：巡检、排障、部署、基线收敛、灾备。坐标来自环境变量，事实在私有仓库 |
 | [`article-review`](skills/article-review/SKILL.md) | 博客文章发布前审阅：错别字、语病、文笔、标签、图片；产出待审 commit 与逐字 diff |
-| [`antigravity-delegate`](skills/antigravity-delegate/SKILL.md) | 通过本机已登录的 `agy` 做单次只读审查，或按阶段选模完成方案、开发、返工和验收。支持按会话 ID 追问。 |
+| [`antigravity-delegate`](skills/antigravity-delegate/SKILL.md) | 通过本机已登录的 `agy` 做单次只读审查，或先按需求规模分流，简单任务直接处理，大型开发用 Swarm 分工。Codex 与 AGY 交叉审查。支持按会话 ID 追问。 |
 
 在 Codex 中可以说「让 Antigravity 只读复核本次改动」，也可以说「按委派流程开发，先出方案，验收通过后提 PR，不合并」。显式调用时，在 `$` 菜单里选择 `melon-skills:antigravity-delegate`（仓库软链）或 `antigravity-delegate`（单独复制）。[查看委派示例](site/antigravity-delegate.html)
 

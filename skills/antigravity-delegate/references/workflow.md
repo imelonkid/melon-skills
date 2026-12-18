@@ -43,7 +43,7 @@ TASK
 | 当前状态 | 后续处理 |
 |---|---|
 | rework | 初版失败时 `retries=0`。发送复现步骤给 Neon，使用 `--stage rework`。核对修复后用新摘要重新 submit、review、accept。一次修改最多计一次失败 |
-| escalate | 两次返工失败。用 `--stage escalate` 交给 Carbon High，或 Codex 修复。按真实作者 submit，禁止继续普通返工 |
+| escalate | 两次返工失败。Codex 分析失败原因并接手修复，用 `submit --by codex --rev "$REV"` 提交。Carbon 仅提供可选只读诊断。必须交 Neon 独立复审 |
 | review | 作者为 Codex 时必须先委派 Neon High 独立复审，用 `review --by neon` 登记。其余作者由 Codex 审查 |
 | replan | 升级后仍失败。保留记录，回到方案评审并说明卡点。禁止自动重开本轮 |
 | ready | 两关都已通过。若随后发生修改，用 `recheck --by 作者 --rev 新摘要` 登记，重新审查并验收。这里填写新版的实际作者。若 Codex 参与编码，填 `codex` 并交给 Neon 复审 |

@@ -106,29 +106,37 @@ class WorkflowTests(unittest.TestCase):
         self.run_cli("accept", "--by", "codex", "--rev", r1, "--verdict", "pass", ok=False)
 
     def test_retries_escalate_and_codex_review(self):
-        # 失败计数 0/1/2 后升级，codex 作者必须由 neon 审查
+        # 失败计数 0/1/2 后升级由 codex 接手，拒绝 neon/carbon，codex 修复必须由 neon 审查
         self.bootstrap()
         self.assertEqual((self.fail_cycle("i0")["phase"], self.run_cli("status")["retries"]), ("rework", 0))
         d1 = self.fail_cycle("i1", via="accept")
         self.assertEqual((d1["phase"], d1["retries"]), ("rework", 1))
         d2 = self.fail_cycle("i2", via="review")
         self.assertEqual((d2["phase"], d2["retries"]), ("escalate", 2))
-        self.run_cli("submit", "--by", "neon", "--rev", mkrev("n-esc"), ok=False)
+        self.assertEqual((d2["next"]["action"], d2["next"]["model"]), ("submit", "codex"))
+        self.assertNotIn("carbon", d2["next"]["note"].lower())
+        for role in ("neon", "carbon"):
+            self.run_cli("submit", "--by", role, "--rev", mkrev(f"{role}-esc"), ok=False)
         r4 = mkrev("codex-fix")
-        self.assertEqual(self.run_cli("submit", "--by", "codex", "--rev", r4)["author"], "codex")
+        d4 = self.run_cli("submit", "--by", "codex", "--rev", r4)
+        self.assertEqual((d4["phase"], d4["author"]), ("review", "codex"))
+        self.assertEqual((d4["next"]["action"], d4["next"]["model"]), ("review", "neon"))
         self.run_cli("review", "--by", "codex", "--rev", r4, "--verdict", "pass", ok=False)
         self.assertEqual(self.run_cli("review", "--by", "neon", "--rev", r4, "--verdict", "pass")["phase"], "accept")
         self.assertEqual(self.run_cli("accept", "--by", "codex", "--rev", r4, "--verdict", "pass")["phase"], "ready")
 
     def test_escalation_failure_enters_replan(self):
-        # 升级修复失败后进入 replan 终止态，不可继续循环
+        # 升级后拒绝 carbon，codex 修复由 neon 复审失败后进入 replan 终止态，不可继续循环
         self.bootstrap()
         for tag in ("r0", "r1", "r2"):
-            self.fail_cycle(tag)
-        rc = mkrev("carbon-fix")
-        self.assertEqual(self.run_cli("submit", "--by", "carbon", "--rev", rc)["author"], "carbon")
-        self.run_cli("review", "--by", "neon", "--rev", rc, "--verdict", "pass", ok=False)
-        self.assertEqual(self.run_cli("review", "--by", "codex", "--rev", rc, "--verdict", "fail")["phase"], "replan")
+            d = self.fail_cycle(tag)
+        self.assertEqual((d["phase"], d["next"]["action"], d["next"]["model"]), ("escalate", "submit", "codex"))
+        self.run_cli("submit", "--by", "carbon", "--rev", mkrev("carbon-fix"), ok=False)
+        rc = mkrev("codex-fix-fail")
+        ds = self.run_cli("submit", "--by", "codex", "--rev", rc)
+        self.assertEqual((ds["phase"], ds["author"], ds["next"]["action"], ds["next"]["model"]), ("review", "codex", "review", "neon"))
+        self.run_cli("review", "--by", "codex", "--rev", rc, "--verdict", "fail", ok=False)
+        self.assertEqual(self.run_cli("review", "--by", "neon", "--rev", rc, "--verdict", "fail")["phase"], "replan")
         for role in ("neon", "carbon", "codex"):
             self.run_cli("submit", "--by", role, "--rev", mkrev(f"end-{role}"), ok=False)
         self.assertEqual(self.run_cli("status")["phase"], "replan")
