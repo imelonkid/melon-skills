@@ -1,6 +1,6 @@
 # melon-skills
 
-我的 [Claude Code](https://claude.com/claude-code) skills。以后新写的 skill 都放这里。
+Claude Code、Codex 和 Antigravity 共用的研发与运维技能。
 
 | Skill | 用途 |
 |---|---|
@@ -10,6 +10,9 @@
 | [`macos-desktop-launch`](skills/macos-desktop-launch/SKILL.md) | 通过门户发布 macOS 桌面 App，复用 `aliyun-oss-tools` 验证 OSS 读写，核对 Developer ID 签名、公证、版本清单和最终安装包 |
 | [`server-ops`](skills/server-ops/SKILL.md) | 多云服务器运维：巡检、排障、部署、基线收敛、灾备。坐标来自环境变量，事实在私有仓库 |
 | [`article-review`](skills/article-review/SKILL.md) | 博客文章发布前审阅：错别字、语病、文笔、标签、图片；产出待审 commit 与逐字 diff |
+| [`antigravity-delegate`](skills/antigravity-delegate/SKILL.md) | 通过本机已登录的 `agy` 委派任务，监听进度并核验结果。默认只读，支持按会话 ID 追问。 |
+
+在 Codex 中可以直接说「让 Antigravity 只读复核本次改动，列出缺少测试的地方，等它完成后核实并汇总」。显式调用时，在 `$` 菜单里选择 `melon-skills:antigravity-delegate`（仓库软链）或 `antigravity-delegate`（单独复制）。[查看委派示例](site/antigravity-delegate.html)
 
 > AI 视觉与多媒体创作类技能（如 `ai-video-studio` 等）已独立拆分至公开仓库 [imelonkid/melon-art-skills](https://github.com/imelonkid/melon-art-skills)，本仓库聚焦研发基线、运维与发布工程技能。
 
