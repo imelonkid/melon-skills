@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "melon-skills",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Reusable AI agent skills for project initialization, multi-cloud ops, Hero pages, Aliyun OSS, macOS desktop release, article review, and Antigravity CLI delegation.",
       "source": {
         "source": "local",

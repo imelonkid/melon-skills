@@ -1,12 +1,15 @@
 """Run against a disposable CLI. No external model, account or project is needed."""
+import importlib.util
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/antigravity-delegate/scripts/delegate.py"
 
@@ -23,10 +26,24 @@ def flag(name):
 case = os.environ['FAKE_CASE']
 assert '--dangerously-skip-permissions' not in sys.argv and '--continue' not in sys.argv
 assert flag('--output-format') == 'stream-json' and flag('--print-timeout') == '30s'
-assert flag('--mode') == ('accept-edits' if case == 'edit' else 'plan')
-assert '$(touch unexpected)' in flag('-p')
+expect_mode = os.environ.get('FAKE_EXPECT_MODE')
+if expect_mode:
+    assert flag('--mode') == expect_mode
+else:
+    assert flag('--mode') == ('accept-edits' if case == 'edit' else 'plan')
+expect_model = os.environ.get('FAKE_EXPECT_MODEL')
+if expect_model:
+    assert '--model' in sys.argv and flag('--model') == expect_model
+else:
+    assert '--model' not in sys.argv
+prompt = flag('-p')
+assert '$(touch unexpected)' in prompt
+for text in json.loads(os.environ.get('FAKE_EXPECT_PROMPT_IN', '[]')):
+    assert text in prompt, f'missing prompt text: {text}'
+for text in json.loads(os.environ.get('FAKE_EXPECT_PROMPT_NOT_IN', '[]')):
+    assert text not in prompt, f'unexpected prompt text: {text}'
 if case == 'edit':
-    assert 'src/main.py' in flag('-p')
+    assert 'src/main.py' in prompt
 if case == 'follow':
     assert flag('--conversation') == 'turn1'
 if case == 'lost':
@@ -35,7 +52,21 @@ if case == 'lost':
     sys.exit(1)
 print('startup noise', file=sys.stderr)
 cwd = Path.cwd() if case != 'wrong_dir' else Path.cwd().parent
-event('init', conversation_id='turn1', init={'cwd':str(cwd)})
+init_payload = {'cwd': str(cwd)}
+if case == 'model_mismatch':
+    init_payload['model'] = 'gemini-4-wrong-model'
+elif case == 'model_blank':
+    init_payload['model'] = '   '
+elif case != 'model_missing':
+    if 'FAKE_INIT_MODEL' in os.environ:
+        init_payload['model'] = os.environ['FAKE_INIT_MODEL']
+    elif '--model' in sys.argv:
+        init_payload['model'] = flag('--model')
+event('init', conversation_id='turn1', init=init_payload)
+if case in ('selected', 'conflict'):
+    line = '] Propagating selected model override to backend: label="Gemini Test (Low)"'
+    other = line.replace('Low','High') if case == 'conflict' else line
+    Path(flag('--log-file')).write_text('hidden_payload' + chr(10) + line + chr(10) + other)
 if case == 'history':
     Path(flag('--log-file')).write_text('Failed to save message for hidden_payload: operation not permitted')
 source = Path('install.sh' if case == 'wrong_file' else 'README.md')
@@ -43,6 +74,8 @@ content = source.read_text()
 params = {'parameters':{'Path':str(cwd / source)}, 'output':'hidden_payload'}
 if case == 'no_path':
     params['parameters'].clear()
+if case == 'null_params':
+    params['parameters'] = None
 if case == 'tool_error':
     params['error'] = 'hidden_payload'
 if case == 'late':
@@ -54,6 +87,37 @@ if case != 'skipped':
         event('step_update',conversation_id='other' if case == 'mixed' else 'turn1',
               step_update=dict(conversation_id='turn1',step_type='tool',
               state=state,tool_name='read_file',tool_info=params,step_index=2))
+for entry in json.loads(os.environ.get('FAKE_SWARM_STEPS', '[]')):
+    if entry.get('event') == 'error':
+        event('error', message=entry.get('message', 'hidden_payload'))
+        continue
+    if 'tool_info' in entry:
+        tool_info = entry['tool_info']
+    else:
+        tool_info = {'output': 'hidden_payload'}
+        if 'parameters' in entry:
+            tool_info['parameters'] = entry['parameters']
+        else:
+            params_obj = {'brief': 'hidden_payload'}
+            if 'action' in entry:
+                params_obj['action'] = entry['action']
+            if 'name' in entry:
+                params_obj['name'] = entry['name']
+            tool_info['parameters'] = params_obj
+        if 'info_error' in entry:
+            tool_info['error'] = entry['info_error']
+    step_update = dict(
+        conversation_id='turn1',
+        step_type='tool',
+        state=entry['state'],
+        tool_name=entry.get('tool_name', 'swarm'),
+        tool_info=tool_info,
+    )
+    if 'step_index' in entry:
+        step_update['step_index'] = entry['step_index']
+    if 'step_error' in entry:
+        step_update['error'] = entry['step_error']
+    event('step_update', conversation_id='turn1', step_update=step_update)
 if case == 'stderr':
     sys.stdout, sys.stderr = sys.stderr, sys.stdout
 if case == 'missing':
@@ -63,6 +127,9 @@ if case == 'malformed':
 result = dict(conversation_id='other' if case == 'crossed' else 'turn1',
               response=' ' if case == 'empty' else content,
               status='ERROR' if case == 'failed' else 'SUCCESS')
+if case == 'usage':
+    result['usage'] = dict(input_tokens=8, output_tokens=0, total_tokens=8, extra='hidden_payload',
+                           thinking_tokens=False, cache_read_tokens=-1)
 if case == 'denied':
     result['denied_actions'] = [{'action':'command','display_name':'hidden_payload'}]
 event('result',result=result)
@@ -81,11 +148,22 @@ class DelegateTest(unittest.TestCase):
         cli.write_text("#!/usr/bin/env python3\n" + textwrap.dedent(FAKE))
         cli.chmod(0o700)
 
-    def launch(self, case, *options):
+    def launch(self, case, *options, extra_env=None):
         cmd = [sys.executable, str(SCRIPT), "--cwd", str(self.cwd), "--timeout", "30", *options]
+        env = dict(os.environ, PATH=str(self.cwd) + os.pathsep + os.environ["PATH"], FAKE_CASE=case)
+        for key in (
+            "FAKE_EXPECT_MODE",
+            "FAKE_EXPECT_MODEL",
+            "FAKE_INIT_MODEL",
+            "FAKE_EXPECT_PROMPT_IN",
+            "FAKE_EXPECT_PROMPT_NOT_IN",
+            "FAKE_SWARM_STEPS",
+        ):
+            env.pop(key, None)
+        if extra_env:
+            env.update(extra_env)
         p = subprocess.run(cmd, cwd=self.cwd, input="请只读 $(touch unexpected)",
-                           env=dict(os.environ, PATH=str(self.cwd) + os.pathsep + os.environ["PATH"],
-                                    FAKE_CASE=case), capture_output=True, text=True, timeout=8)
+                           env=env, capture_output=True, text=True, timeout=8)
         self.assertFalse((self.cwd / "unexpected").exists())
         self.assertNotIn("hidden_payload", p.stdout + p.stderr)
         return p.returncode, [json.loads(line) for line in p.stdout.splitlines()]
@@ -97,6 +175,16 @@ class DelegateTest(unittest.TestCase):
         self.assertEqual(events[2]["file"], "README.md")
         self.assertEqual(events[-1]["tools"], ["read_file"])
         self.assertEqual(events[-1]["outcome"], "待复核")
+
+    def test_usage(self):
+        self.assertEqual(self.launch("usage")[1][-1]["usage"],
+                         dict(input_tokens=8, output_tokens=0, total_tokens=8))
+        self.assertNotIn("usage", self.launch("read")[1][-1])
+
+    def test_model_selection(self):
+        self.assertEqual(self.launch("selected")[1][-1]["selected_model"], "Gemini Test (Low)")
+        for case in ("conflict", "read"):
+            self.assertNotIn("selected_model", self.launch(case)[1][-1])
 
     def test_only_matching_reads_count(self):
         for case in ("no_path", "wrong_file", "mixed", "late", "stderr", "tool_error"):
@@ -146,6 +234,332 @@ class DelegateTest(unittest.TestCase):
         code, events = self.launch("read", "--conversation", "different")
         self.assertNotEqual(code, 0)
         self.assertTrue(events[-1]["problems"])
+
+    def test_stage_presets_and_permissions(self):
+        cases = [
+            ("design", "gemini-4-neon-high", "plan", []),
+            ("architecture", "gemini-4-carbon-high", "plan", []),
+            ("implement", "gemini-4-neon-medium", "accept-edits", ["--edit", "src/main.py"]),
+            ("complex", "gemini-4-neon-high", "accept-edits", ["--edit", "src/main.py"]),
+            ("rework", "gemini-4-neon-high", "accept-edits", ["--edit", "src/main.py"]),
+            ("escalate", "gemini-4-carbon-high", "plan", []),
+            ("review", "gemini-4-neon-high", "plan", []),
+            ("maintenance", "gemini-4-hydrogen-medium", "plan", []),
+            ("maintenance", "gemini-4-hydrogen-medium", "accept-edits", ["--edit", "src/main.py"]),
+        ]
+        for stage, expected_model, expected_mode, extra_opts in cases:
+            with self.subTest(stage=stage, mode=expected_mode):
+                expected_in = ["直接执行本次委派，禁止再委派或调用其他代理。"]
+                if expected_mode == "plan":
+                    expected_in.append("本次只读")
+                code, events = self.launch(
+                    "stage", "--stage", stage, *extra_opts,
+                    extra_env={
+                        "FAKE_EXPECT_MODEL": expected_model,
+                        "FAKE_EXPECT_MODE": expected_mode,
+                        "FAKE_EXPECT_PROMPT_IN": json.dumps(expected_in, ensure_ascii=False),
+                        "FAKE_EXPECT_PROMPT_NOT_IN": json.dumps(["原生 swarm", "action=add"], ensure_ascii=False),
+                    },
+                )
+                self.assertEqual(code, 0, events)
+                self.assertEqual(events[0]["stage"], stage)
+                self.assertEqual(events[0]["requested_model"], expected_model)
+                self.assertEqual(events[0]["model"], expected_model)
+                self.assertEqual(events[-1]["stage"], stage)
+                self.assertEqual(events[-1]["requested_model"], expected_model)
+                self.assertEqual(events[-1]["model"], expected_model)
+                self.assertEqual(events[-1]["outcome"], "待复核")
+
+        for stage in ("design", "architecture", "escalate", "review"):
+            with self.subTest(read_only_stage=stage):
+                self.assertEqual(self.launch("stage", "--stage", stage, "--edit", "src/main.py"), (2, []))
+
+        for stage in ("implement", "complex", "rework", "swarm"):
+            with self.subTest(edit_required_stage=stage):
+                self.assertEqual(self.launch("stage", "--stage", stage), (2, []))
+
+    def test_swarm_stage_success_and_constraints(self):
+        swarm_done = json.dumps([
+            {"step_index": 3, "state": "DONE", "action": "title"},
+            {"step_index": 4, "state": "ACTIVE", "action": "add", "name": "worker-a"},
+            {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-a"},
+            {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-a"},
+            {"step_index": 5, "state": "DONE", "action": "add", "name": "worker-b"},
+        ])
+        swarm_prompt_in = json.dumps([
+            "原生 swarm",
+            "action=add",
+            "不同非空 name",
+            "仅代表已派发待复核",
+            "禁止递归委派",
+            "传递给每名 worker",
+            "src/a.py",
+            "src/b.py",
+        ], ensure_ascii=False)
+        swarm_prompt_not_in = json.dumps(
+            ["禁止再委派或调用其他代理", "invoke_subagent", "子任务完成"],
+            ensure_ascii=False,
+        )
+
+        for extra_opts, expected_model in [
+            ([], "gemini-pro-orchestrator-neon"),
+            (["--model", "gemini-pro-orchestrator"], "gemini-pro-orchestrator"),
+        ]:
+            with self.subTest(expected_model=expected_model):
+                code, events = self.launch(
+                    "stage", "--stage", "swarm", *extra_opts,
+                    "--edit", "src/a.py", "--edit", "src/b.py",
+                    extra_env={
+                        "FAKE_EXPECT_MODEL": expected_model,
+                        "FAKE_EXPECT_MODE": "accept-edits",
+                        "FAKE_EXPECT_PROMPT_IN": swarm_prompt_in,
+                        "FAKE_EXPECT_PROMPT_NOT_IN": swarm_prompt_not_in,
+                        "FAKE_SWARM_STEPS": swarm_done,
+                    },
+                )
+                self.assertEqual(code, 0, events)
+                self.assertEqual(events[0]["stage"], "swarm")
+                self.assertEqual(events[0]["requested_model"], expected_model)
+                self.assertEqual(events[0]["model"], expected_model)
+                self.assertEqual(events[-1]["stage"], "swarm")
+                self.assertEqual(events[-1]["requested_model"], expected_model)
+                self.assertEqual(events[-1]["model"], expected_model)
+                self.assertIn("swarm", events[-1]["tools"])
+                self.assertNotIn("invoke_subagent", events[-1]["tools"])
+                self.assertEqual(events[-1]["outcome"], "待复核")
+
+        for disallowed_model in ("gemini-4-neon-high", "gemini-4-carbon-high", "gemini-4-hydrogen-medium"):
+            with self.subTest(disallowed_model=disallowed_model):
+                self.assertEqual(
+                    self.launch(
+                        "stage", "--stage", "swarm", "--model", disallowed_model,
+                        "--edit", "src/a.py", "--edit", "src/b.py",
+                    ),
+                    (2, []),
+                )
+
+        (self.cwd / "pkg").mkdir()
+        invalid_edits = [
+            ["--edit", "src/a.py"],
+            ["--edit", "src/a.py", "--edit", "src/a.py"],
+            ["--edit", "src/a.py", "--edit", "./src/a.py"],
+            ["--edit", "src", "--edit", "src/a.py"],
+            ["--edit", "src/a.py", "--edit", "src"],
+            ["--edit", "pkg", "--edit", "README.md"],
+        ]
+        for edit_opts in invalid_edits:
+            with self.subTest(invalid_edits=edit_opts):
+                self.assertEqual(self.launch("stage", "--stage", "swarm", *edit_opts), (2, []))
+
+    def test_swarm_stage_requires_distinct_swarm_add_evidence(self):
+        insufficient_cases = [
+            ("init_only", []),
+            ("one_done", [{"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"}]),
+            ("duplicate_step_index_same_name", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+            ]),
+            ("duplicate_step_index_different_name", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-b"},
+            ]),
+            ("duplicate_step_and_duplicate_name", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-b"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-a"},
+            ]),
+            ("duplicate_name", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-a"},
+            ]),
+            ("duplicate_name_whitespace", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": " worker-a "},
+            ]),
+            ("empty_or_missing_name", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": "   "},
+                {"step_index": 5, "state": "DONE", "action": "add"},
+            ]),
+            ("other_actions", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "status", "name": "worker-b"},
+                {"step_index": 5, "state": "DONE", "action": "title", "name": "worker-c"},
+                {"step_index": 6, "state": "DONE", "action": "models", "name": "worker-d"},
+                {"step_index": 7, "state": "DONE", "action": "kill", "name": "worker-e"},
+                {"step_index": 8, "state": "DONE", "name": "worker-f"},
+            ]),
+            ("null_parameters", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "parameters": None},
+            ]),
+            ("active_not_done", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "ACTIVE", "action": "add", "name": "worker-b"},
+            ]),
+            ("missing_step_index", [
+                {"state": "DONE", "action": "add", "name": "worker-a"},
+                {"state": "DONE", "action": "add", "name": "worker-b"},
+            ]),
+            ("legacy_invoke_subagent_ignored", [
+                {"step_index": 3, "state": "DONE", "tool_name": "invoke_subagent", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "tool_name": "invoke_subagent", "action": "add", "name": "worker-b"},
+            ]),
+            ("failed_swarm_step", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "ERROR", "action": "add", "name": "worker-b"},
+            ]),
+            ("tool_info_error_on_done_step", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-b", "info_error": "hidden_payload"},
+            ]),
+        ]
+        for name, steps in insufficient_cases:
+            with self.subTest(case=name):
+                code, events = self.launch(
+                    "stage", "--stage", "swarm",
+                    "--edit", "src/a.py", "--edit", "src/b.py",
+                    extra_env={
+                        "FAKE_EXPECT_MODEL": "gemini-pro-orchestrator-neon",
+                        "FAKE_EXPECT_MODE": "accept-edits",
+                        "FAKE_SWARM_STEPS": json.dumps(steps),
+                    },
+                )
+                self.assertEqual(code, 1, events)
+                self.assertEqual(events[0]["model"], "gemini-pro-orchestrator-neon")
+                self.assertEqual(events[-1]["outcome"], "未完成")
+                problems_text = str(events[-1]["problems"])
+                self.assertIn("swarm", problems_text)
+                self.assertIn("action=add", problems_text)
+                self.assertIn("已派发待复核", problems_text)
+                self.assertNotIn("子任务完成", problems_text)
+                self.assertNotIn("invoke_subagent", problems_text)
+                self.assertNotIn("事件格式异常", problems_text)
+
+        error_cases = [
+            ("error_event_with_two_adds", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-b"},
+                {"event": "error", "message": "hidden_payload"},
+            ], "agy 返回错误事件"),
+            ("error_step_with_two_adds", [
+                {"step_index": 3, "state": "DONE", "action": "add", "name": "worker-a"},
+                {"step_index": 4, "state": "DONE", "action": "add", "name": "worker-b"},
+                {"step_index": 5, "state": "ERROR", "action": "status"},
+            ], "步骤失败 swarm"),
+        ]
+        for name, steps, expected_problem in error_cases:
+            with self.subTest(case=name):
+                code, events = self.launch(
+                    "stage", "--stage", "swarm",
+                    "--edit", "src/a.py", "--edit", "src/b.py",
+                    extra_env={
+                        "FAKE_EXPECT_MODEL": "gemini-pro-orchestrator-neon",
+                        "FAKE_EXPECT_MODE": "accept-edits",
+                        "FAKE_SWARM_STEPS": json.dumps(steps),
+                    },
+                )
+                self.assertEqual(code, 1, events)
+                self.assertEqual(events[0]["model"], "gemini-pro-orchestrator-neon")
+                self.assertEqual(events[-1]["outcome"], "未完成")
+                self.assertIn(expected_problem, str(events[-1]["problems"]))
+
+    def test_explicit_model_and_override(self):
+        code, events = self.launch(
+            "read", "--model", "gemini-4-neon-high",
+            extra_env={"FAKE_EXPECT_MODEL": "gemini-4-neon-high", "FAKE_EXPECT_MODE": "plan"},
+        )
+        self.assertEqual(code, 0, events)
+        self.assertIsNone(events[0]["stage"])
+        self.assertEqual(events[0]["requested_model"], "gemini-4-neon-high")
+        self.assertEqual(events[0]["model"], "gemini-4-neon-high")
+        self.assertIsNone(events[-1]["stage"])
+        self.assertEqual(events[-1]["requested_model"], "gemini-4-neon-high")
+        self.assertEqual(events[-1]["model"], "gemini-4-neon-high")
+
+        code, events = self.launch(
+            "stage", "--stage", "implement", "--edit", "src/main.py", "--model", "gemini-4-carbon-high",
+            extra_env={"FAKE_EXPECT_MODEL": "gemini-4-carbon-high", "FAKE_EXPECT_MODE": "accept-edits"},
+        )
+        self.assertEqual(code, 0, events)
+        self.assertEqual(events[0]["stage"], "implement")
+        self.assertEqual(events[0]["requested_model"], "gemini-4-carbon-high")
+        self.assertEqual(events[0]["model"], "gemini-4-carbon-high")
+        self.assertEqual(events[-1]["stage"], "implement")
+        self.assertEqual(events[-1]["requested_model"], "gemini-4-carbon-high")
+        self.assertEqual(events[-1]["model"], "gemini-4-carbon-high")
+
+        for invalid in ("", "   ", "-bad"):
+            with self.subTest(invalid_model=invalid):
+                self.assertEqual(self.launch("read", "--model", invalid), (2, []))
+
+    def test_model_verification_failure_rejects_unconfirmed_model(self):
+        for case, keyword in [
+            ("model_missing", "缺少实际模型"),
+            ("model_blank", "缺少实际模型"),
+            ("model_mismatch", "不符"),
+        ]:
+            with self.subTest(case=case):
+                code, events = self.launch(
+                    case, "--stage", "design",
+                    extra_env={"FAKE_EXPECT_MODEL": "gemini-4-neon-high", "FAKE_EXPECT_MODE": "plan"},
+                )
+                self.assertEqual(code, 1, events)
+                self.assertEqual([e["event"] for e in events], ["result"])
+                self.assertEqual(events[0]["stage"], "design")
+                self.assertEqual(events[0]["requested_model"], "gemini-4-neon-high")
+                self.assertIsNone(events[0]["model"])
+                self.assertEqual(events[0]["outcome"], "未完成")
+                self.assertIn(keyword, str(events[0]["problems"]))
+
+    def test_legacy_mode_without_stage_or_model(self):
+        code, events = self.launch("read")
+        self.assertEqual(code, 0, events)
+        self.assertIsNone(events[0]["stage"])
+        self.assertIsNone(events[0]["requested_model"])
+        self.assertIsNone(events[0]["model"])
+        self.assertIsNone(events[-1]["stage"])
+        self.assertIsNone(events[-1]["requested_model"])
+        self.assertIsNone(events[-1]["model"])
+
+        code, events = self.launch("read", extra_env={"FAKE_INIT_MODEL": "gemini-4-neon-medium"})
+        self.assertEqual(code, 0, events)
+        self.assertIsNone(events[0]["requested_model"])
+        self.assertEqual(events[0]["model"], "gemini-4-neon-medium")
+        self.assertEqual(events[-1]["model"], "gemini-4-neon-medium")
+
+    def test_read_file_null_parameters_compatibility(self):
+        code, events = self.launch("null_params")
+        self.assertEqual(code, 0, events)
+        self.assertEqual(events[-1]["outcome"], "待复核")
+
+        code, events = self.launch("null_params", "--require-read", "README.md")
+        self.assertEqual(code, 1, events)
+        self.assertIn("缺少读取记录 README.md", str(events[-1]["problems"]))
+        self.assertNotIn("事件格式异常", str(events[-1]["problems"]))
+
+    def test_terminate_process_group_handles_exit_race(self):
+        spec = importlib.util.spec_from_file_location("delegate_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        proc_term = mock.Mock(pid=12345)
+        proc_term.poll.return_value = None
+        with mock.patch("os.killpg", side_effect=ProcessLookupError) as killpg:
+            module.terminate_process_group(proc_term)
+        killpg.assert_called_once_with(12345, signal.SIGTERM)
+        proc_term.wait.assert_called_once_with()
+
+        proc_kill = mock.Mock(pid=12346)
+        proc_kill.poll.return_value = None
+        proc_kill.wait.side_effect = [subprocess.TimeoutExpired("agy", 3), 0]
+        with mock.patch("os.killpg", side_effect=[None, ProcessLookupError]) as killpg:
+            module.terminate_process_group(proc_kill)
+        self.assertEqual(
+            killpg.call_args_list,
+            [mock.call(12346, signal.SIGTERM), mock.call(12346, signal.SIGKILL)],
+        )
+        self.assertEqual(proc_kill.wait.call_count, 2)
 
 
 if __name__ == "__main__":

@@ -6,9 +6,9 @@ const SKILLS = [
   { id: 'macos-desktop-launch', name: 'macOS 桌面上线', summary: '从门户发布正式签名的桌面 App，复用 aliyun-oss-tools 核对下载权限，验证版本标签和用户拿到的安装包。', tags: ['macOS', 'OSS', '发布'] },
   { id: 'server-ops', name: '服务器运维', summary: '多云服务器的巡检、排障、部署、基线收敛与灾备。坐标全部来自环境变量，事实在私有仓库。', tags: ['ssh', '监控', '基线'] },
   { id: 'article-review', name: '文章审阅', summary: '博客发布前的审阅：错别字、语病、文笔、标签与图片，产出可逐字对比的待审 commit。', tags: ['博客', 'Obsidian', '写作'] },
-  { id: 'antigravity-delegate', name: '委派给 Antigravity', summary: '把独立审查或验收交给本机已登录的 agy。跟踪工具调用，核实任务结果，需要追问时接回原会话。', tags: ['协作', '只读审查', 'CLI'] },
+  { id: 'antigravity-delegate', name: '委派给 Antigravity', summary: '让 Neon 或 Carbon 起草方案，Neon 实现，Codex 审查并验收。支持按问题记录返工次数，也可单独委派只读任务。', tags: ['分阶段选模', '交叉审核', 'CLI'] },
 ];
-const VERSION = 'v1.4.0 · 2026-12-18';
+const VERSION = 'v1.5.0 · 2026-12-18';
 
 (function () {
   const here = document.body.dataset.page;               // 'home' 或 skill id
