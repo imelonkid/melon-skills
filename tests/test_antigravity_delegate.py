@@ -63,6 +63,10 @@ elif case != 'model_missing':
     elif '--model' in sys.argv:
         init_payload['model'] = flag('--model')
 event('init', conversation_id='turn1', init=init_payload)
+if case in ('selected', 'conflict'):
+    line = '] Propagating selected model override to backend: label="Gemini Test (Low)"'
+    other = line.replace('Low','High') if case == 'conflict' else line
+    Path(flag('--log-file')).write_text('hidden_payload' + chr(10) + line + chr(10) + other)
 if case == 'history':
     Path(flag('--log-file')).write_text('Failed to save message for hidden_payload: operation not permitted')
 source = Path('install.sh' if case == 'wrong_file' else 'README.md')
@@ -123,6 +127,9 @@ if case == 'malformed':
 result = dict(conversation_id='other' if case == 'crossed' else 'turn1',
               response=' ' if case == 'empty' else content,
               status='ERROR' if case == 'failed' else 'SUCCESS')
+if case == 'usage':
+    result['usage'] = dict(input_tokens=8, output_tokens=0, total_tokens=8, extra='hidden_payload',
+                           thinking_tokens=False, cache_read_tokens=-1)
 if case == 'denied':
     result['denied_actions'] = [{'action':'command','display_name':'hidden_payload'}]
 event('result',result=result)
@@ -168,6 +175,16 @@ class DelegateTest(unittest.TestCase):
         self.assertEqual(events[2]["file"], "README.md")
         self.assertEqual(events[-1]["tools"], ["read_file"])
         self.assertEqual(events[-1]["outcome"], "待复核")
+
+    def test_usage(self):
+        self.assertEqual(self.launch("usage")[1][-1]["usage"],
+                         dict(input_tokens=8, output_tokens=0, total_tokens=8))
+        self.assertNotIn("usage", self.launch("read")[1][-1])
+
+    def test_model_selection(self):
+        self.assertEqual(self.launch("selected")[1][-1]["selected_model"], "Gemini Test (Low)")
+        for case in ("conflict", "read"):
+            self.assertNotIn("selected_model", self.launch(case)[1][-1])
 
     def test_only_matching_reads_count(self):
         for case in ("no_path", "wrong_file", "mixed", "late", "stderr", "tool_error"):

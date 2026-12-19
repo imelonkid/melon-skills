@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -115,6 +116,7 @@ class Turn:
         self.problems = []
         self.result = None
         self.diagnostics = set()
+        self.models = set()
 
     def consume(self, line):
         # 某些版本会把启动日志混入输出。不要转发原始参数、工具输出或登录链接。
@@ -237,7 +239,16 @@ class Turn:
             )
         for path in sorted(self.unread):
             self.problems.append(f"缺少读取记录 {path.relative_to(self.args.cwd)}")
-        emit("result", conversation_id=self.cid, stage=self.args.stage,
+        metadata = {"selected_model": next(iter(self.models))} if len(self.models) == 1 else {}
+        # 只取最终汇总，避免重复累计 step_update 的计数。
+        usage = result.get("usage")
+        if isinstance(usage, dict):
+            counts = {k: usage[k] for k in ("input_tokens", "output_tokens", "thinking_tokens",
+                                            "cache_read_tokens", "total_tokens")
+                      if type(usage.get(k)) is int and usage[k] >= 0}
+            if counts:
+                metadata["usage"] = counts
+        emit("result", **metadata, conversation_id=self.cid, stage=self.args.stage,
              requested_model=self.args.requested_model, model=self.model,
              status=result.get("status"), exit_code=code,
              duration_seconds=result.get("duration_seconds"), tools=sorted(self.completed),
@@ -317,9 +328,15 @@ def run(args):
         if log.is_file():
             with log.open(encoding="utf-8", errors="replace") as stream:
                 for line in stream:
+                    # AGY 1.6.0 的 stream-json 没有模型名。只保留本轮明确送往后端的选择。
+                    match = re.search(
+                        r'(?:^|\] )Propagating selected model override to backend: label="([A-Za-z0-9][A-Za-z0-9 ._()+-]{0,79})"\s*$',
+                        line,
+                    )
+                    if match:
+                        turn.models.add(match[1])
                     if "Failed to save message" in line or "failed to create persistent trajectory" in line:
                         turn.diagnostics.add("会话历史保存异常，追加前请核实能否恢复")
-                        break
     return turn.finish(proc.returncode)
 
 
