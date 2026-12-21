@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any, Iterator
 
 PHASES = ("design", "roadmap", "implement", "review", "accept", "rework", "escalate", "replan", "ready")
-AUTHORS = ("neon", "carbon", "codex")
+AUTHORS = ("neon", "carbon", "codex", "claude")
+IMPLEMENTERS = ("neon", "claude")
 ORIGINS = ("implement", "rework", "escalate", "recheck")
 REV_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 ISSUE_RE = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -30,9 +31,9 @@ ARG_RULES: dict[str, tuple[tuple[str, ...], str, bool]] = {
 HINTS = {
     "design": ("design", "carbon|neon", "待产出方案后记录 design"),
     "roadmap": ("roadmap", "codex", "待 Codex 审定拆解后记录 roadmap"),
-    "implement": ("submit", "neon", "待 Neon 实现初版并核验哈希后 submit"),
+    "implement": ("submit", "neon|claude", "待 Neon 或 Claude 实现初版并核验哈希后 submit"),
     "accept": ("accept", "codex", "审查已通过，待 Codex 验收当前 rev"),
-    "rework": ("submit", "neon", "待 Neon 返工提交新哈希（受阻不提交，用 status 查看）"),
+    "rework": ("submit", "neon|claude", "待 Neon 或 Claude 返工提交新哈希（受阻不提交，用 status 查看）"),
     "escalate": ("submit", "codex", "已自动升级，待 Codex 接手修复并提交新哈希"),
     "replan": ("replan", "codex", "升级修复再失败，流程终止请重规划；不要自动发布"),
     "ready": ("pr", "codex", "已双通过，可核对 status --rev 后提 PR；变更请走 recheck；不要自动发布"),
@@ -50,6 +51,10 @@ def ensure(ok: bool, msg: str) -> None:
 
 def is_rev(val: Any) -> bool:
     return isinstance(val, str) and bool(REV_RE.fullmatch(val))
+
+
+def reviewer_for(author: str) -> str:
+    return "neon" if author in ("codex", "claude") else "codex"
 
 
 def is_private(st: os.stat_result) -> bool:
@@ -145,6 +150,7 @@ def validate_state(st: dict[str, Any], issue: str, cwd_hash: str) -> None:
     ensure(not (phase in ("design", "roadmap", "implement") and (author or rev or origin or revs)), "初始阶段不应包含提交记录")
     ensure(not (phase in ("review", "accept", "ready") and (not author or not rev or not origin or rev not in revs)), "状态文件缺少当前提交信息")
     ensure(origin != "escalate" or author == "codex", "升级修复提交作者必须为 codex")
+    ensure(origin not in ("implement", "rework") or author in IMPLEMENTERS, "初版与普通返工提交作者必须为 neon 或 claude")
 
 
 def apply_fail(st: dict[str, Any]) -> None:
@@ -174,7 +180,7 @@ def transition(st: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     elif act in ("submit", "recheck"):
         if act == "submit":
             ensure(phase in ("implement", "rework", "escalate"), f"当前阶段 {phase} 不允许 submit")
-            ensure(phase == "escalate" or args.by == "neon", "初版与普通返工仅允许 neon 提交")
+            ensure(phase == "escalate" or args.by in IMPLEMENTERS, "初版与普通返工仅允许 neon 或 claude 提交")
             ensure(phase != "escalate" or args.by == "codex", "升级修复仅允许 codex 提交")
             origin = phase
         else:
@@ -187,7 +193,7 @@ def transition(st: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
         ensure(phase == act, f"当前阶段 {phase} 不允许 {act}")
         ensure(args.rev == st["rev"], f"{act} 的 --rev 与当前版本不匹配")
         if act == "review":
-            expected = "neon" if st["author"] == "codex" else "codex"
+            expected = reviewer_for(st["author"])
             ensure(args.by == expected, f"当前作者为 {st['author']}，必须由 {expected} 审查")
         if args.verdict == "pass":
             st["phase"] = "accept" if act == "review" else "ready"
@@ -200,7 +206,7 @@ def transition(st: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
 
 def next_hint(st: dict[str, Any]) -> dict[str, str]:
     if st["phase"] == "review":
-        r = "neon" if st["author"] == "codex" else "codex"
+        r = reviewer_for(st["author"])
         return {"action": "review", "model": r, "note": f"待 {r} 审查当前 rev"}
     act, model, note = HINTS[st["phase"]]
     return {"action": act, "model": model, "note": note}

@@ -64,6 +64,7 @@ class WorkflowTests(unittest.TestCase):
         self.run_cli("status", "--rev", r1, ok=False)
         d = self.run_cli("roadmap")
         self.assertEqual((d["phase"], d["retries"]), ("implement", 0))
+        self.assertEqual((d["next"]["action"], d["next"]["model"]), ("submit", "neon|claude"))
         self.assertEqual(self.run_cli("status")["phase"], "implement")
         self.run_cli("status", "--rev", r1, ok=False)
         d = self.run_cli("submit", "--by", "neon", "--rev", r1)
@@ -86,6 +87,7 @@ class WorkflowTests(unittest.TestCase):
         self.run_cli("start")
         self.run_cli("roadmap", ok=False)
         self.run_cli("submit", "--by", "neon", "--rev", mkrev("early"), ok=False)
+        self.run_cli("design", "--by", "claude", ok=False)
         self.run_cli("design", "--by", "neon")
         self.run_cli("roadmap")
         for bad in ("not-hex", mkrev("up").upper(), "abcd" * 5):
@@ -111,11 +113,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((self.fail_cycle("i0")["phase"], self.run_cli("status")["retries"]), ("rework", 0))
         d1 = self.fail_cycle("i1", via="accept")
         self.assertEqual((d1["phase"], d1["retries"]), ("rework", 1))
+        self.assertEqual((d1["next"]["action"], d1["next"]["model"]), ("submit", "neon|claude"))
         d2 = self.fail_cycle("i2", via="review")
         self.assertEqual((d2["phase"], d2["retries"]), ("escalate", 2))
         self.assertEqual((d2["next"]["action"], d2["next"]["model"]), ("submit", "codex"))
         self.assertNotIn("carbon", d2["next"]["note"].lower())
-        for role in ("neon", "carbon"):
+        self.assertNotIn("claude", d2["next"]["note"].lower())
+        for role in ("neon", "carbon", "claude"):
             self.run_cli("submit", "--by", role, "--rev", mkrev(f"{role}-esc"), ok=False)
         r4 = mkrev("codex-fix")
         d4 = self.run_cli("submit", "--by", "codex", "--rev", r4)
@@ -137,7 +141,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((ds["phase"], ds["author"], ds["next"]["action"], ds["next"]["model"]), ("review", "codex", "review", "neon"))
         self.run_cli("review", "--by", "codex", "--rev", rc, "--verdict", "fail", ok=False)
         self.assertEqual(self.run_cli("review", "--by", "neon", "--rev", rc, "--verdict", "fail")["phase"], "replan")
-        for role in ("neon", "carbon", "codex"):
+        for role in ("neon", "carbon", "codex", "claude"):
             self.run_cli("submit", "--by", role, "--rev", mkrev(f"end-{role}"), ok=False)
         self.assertEqual(self.run_cli("status")["phase"], "replan")
 
@@ -186,12 +190,77 @@ class WorkflowTests(unittest.TestCase):
             rev = mkrev(tag)
             d = self.run_cli("recheck", "--by", author, "--rev", rev)
             self.assertEqual((d["phase"], d["author"], d["rev"]), ("review", author, rev))
-            for role in ("neon", "carbon"):
+            self.assertEqual((d["next"]["action"], d["next"]["model"]), ("review", "codex"))
+            for role in ("neon", "carbon", "claude"):
                 self.run_cli("review", "--by", role, "--rev", rev, "--verdict", "pass", ok=False)
             self.assertEqual(self.run_cli("review", "--by", "codex", "--rev", rev, "--verdict", "pass")["phase"], "accept")
             d = self.run_cli("accept", "--by", "codex", "--rev", rev, "--verdict", "pass")
             self.assertEqual((d["phase"], d["rev"]), ("ready", rev))
             self.assertEqual(self.run_cli("status", "--rev", rev)["phase"], "ready")
+        rc_claude = mkrev("rc-claude")
+        d = self.run_cli("recheck", "--by", "claude", "--rev", rc_claude)
+        self.assertEqual((d["phase"], d["author"], d["rev"]), ("review", "claude", rc_claude))
+        self.assertEqual((d["next"]["action"], d["next"]["model"]), ("review", "neon"))
+        for role in ("claude", "codex", "carbon"):
+            self.run_cli("review", "--by", role, "--rev", rc_claude, "--verdict", "pass", ok=False)
+        self.assertEqual(self.run_cli("review", "--by", "neon", "--rev", rc_claude, "--verdict", "pass")["phase"], "accept")
+        for role in ("claude", "neon", "carbon"):
+            self.run_cli("accept", "--by", role, "--rev", rc_claude, "--verdict", "pass", ok=False)
+        d = self.run_cli("accept", "--by", "codex", "--rev", rc_claude, "--verdict", "pass")
+        self.assertEqual((d["phase"], d["rev"]), ("ready", rc_claude))
+        self.assertEqual(self.run_cli("status", "--rev", rc_claude)["phase"], "ready")
+        self.run_cli("status", "--rev", mkrev("rc-carbon"), ok=False)
+
+    def test_claude_happy_path_and_independent_review(self):
+        # claude 实现初版必须由 neon 独立审查、再由 codex 验收，禁止自审与错版本流转
+        d0 = self.bootstrap()
+        self.assertEqual((d0["next"]["action"], d0["next"]["model"]), ("submit", "neon|claude"))
+        r1, r2 = mkrev("cl-v1", 64), mkrev("cl-v2", 64)
+        self.run_cli("submit", "--by", "claude", "--rev", "bad-rev", ok=False)
+        d = self.run_cli("submit", "--by", "claude", "--rev", r1)
+        self.assertEqual((d["phase"], d["author"], d["rev"]), ("review", "claude", r1))
+        self.assertEqual((d["next"]["action"], d["next"]["model"]), ("review", "neon"))
+        self.run_cli("status", "--rev", r1, ok=False)
+        for role in ("claude", "codex", "carbon"):
+            self.run_cli("review", "--by", role, "--rev", r1, "--verdict", "pass", ok=False)
+        self.run_cli("review", "--by", "neon", "--rev", r2, "--verdict", "pass", ok=False)
+        self.run_cli("accept", "--by", "codex", "--rev", r1, "--verdict", "pass", ok=False)
+        da = self.run_cli("review", "--by", "neon", "--rev", r1, "--verdict", "pass")
+        self.assertEqual((da["phase"], da["next"]["action"], da["next"]["model"]), ("accept", "accept", "codex"))
+        for role in ("claude", "neon", "carbon"):
+            self.run_cli("accept", "--by", role, "--rev", r1, "--verdict", "pass", ok=False)
+        self.run_cli("accept", "--by", "codex", "--rev", r2, "--verdict", "pass", ok=False)
+        dr = self.run_cli("accept", "--by", "codex", "--rev", r1, "--verdict", "pass")
+        self.assertEqual((dr["phase"], dr["author"], dr["rev"], dr["retries"]), ("ready", "claude", r1, 0))
+        self.assertEqual(self.run_cli("status", "--rev", r1)["phase"], "ready")
+        self.run_cli("status", "--rev", r2, ok=False)
+
+    def test_claude_rework_and_two_round_escalation(self):
+        # claude 初版与两轮普通返工失败后自动升级由 codex 接手，且遵循重复摘要约束
+        self.bootstrap()
+        r0 = mkrev("cl-r0")
+        self.assertEqual(self.run_cli("submit", "--by", "claude", "--rev", r0)["phase"], "review")
+        for role in ("claude", "codex"):
+            self.run_cli("review", "--by", role, "--rev", r0, "--verdict", "fail", ok=False)
+        d0 = self.run_cli("review", "--by", "neon", "--rev", r0, "--verdict", "fail")
+        self.assertEqual((d0["phase"], d0["retries"]), ("rework", 0))
+        self.assertEqual((d0["next"]["action"], d0["next"]["model"]), ("submit", "neon|claude"))
+        for role in ("claude", "neon"):
+            self.run_cli("submit", "--by", role, "--rev", r0, ok=False)
+        d1 = self.fail_cycle("cl-r1", by="claude", reviewer="neon", via="accept")
+        self.assertEqual((d1["phase"], d1["retries"]), ("rework", 1))
+        self.assertEqual((d1["next"]["action"], d1["next"]["model"]), ("submit", "neon|claude"))
+        d2 = self.fail_cycle("cl-r2", by="claude", reviewer="neon", via="review")
+        self.assertEqual((d2["phase"], d2["retries"]), ("escalate", 2))
+        self.assertEqual((d2["next"]["action"], d2["next"]["model"]), ("submit", "codex"))
+        for role in ("claude", "neon", "carbon"):
+            self.run_cli("submit", "--by", role, "--rev", mkrev(f"cl-esc-{role}"), ok=False)
+        r3 = mkrev("cl-codex-fix")
+        d3 = self.run_cli("submit", "--by", "codex", "--rev", r3)
+        self.assertEqual((d3["phase"], d3["author"], d3["next"]["action"], d3["next"]["model"]), ("review", "codex", "review", "neon"))
+        self.assertEqual(self.run_cli("review", "--by", "neon", "--rev", r3, "--verdict", "pass")["phase"], "accept")
+        self.assertEqual(self.run_cli("accept", "--by", "codex", "--rev", r3, "--verdict", "pass")["phase"], "ready")
+        self.assertEqual(self.run_cli("status", "--rev", r3)["phase"], "ready")
 
     def test_duplicate_noop_and_status_keep_retries(self):
         # 重复失败报告、无改动重复提交与受阻查询 status 均不得增加返工次数

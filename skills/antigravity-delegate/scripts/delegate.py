@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import queue
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
+from contextlib import closing
 import sys
 import tempfile
 import threading
@@ -28,9 +31,86 @@ STAGE_MODELS = {
     "maintenance": "gemini-4-hydrogen-medium",
     "swarm": "gemini-pro-orchestrator-neon",
 }
+PATCH_MODELS = {"small": "qwen4-max", "unit": "qwen4-max", "fix": "deepseek-v4-pro"}
 SWARM_MODELS = frozenset({"gemini-pro-orchestrator-neon", "gemini-pro-orchestrator"})
 READ_ONLY_STAGES = frozenset({"design", "architecture", "escalate", "review"})
 EDIT_REQUIRED_STAGES = frozenset({"implement", "complex", "rework", "swarm"})
+
+
+IDLE_SECONDS = {"review": 300, "implement": 600, "complex": 900, "assets": 1200}
+
+
+def policy(profile):
+    path = Path(os.environ.get("MELON_BOARD_POLICY", Path.home()/".config/melon-board/timeouts.db"))
+    if path.exists():
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            row = db.execute("SELECT version,profiles FROM timeout_versions ORDER BY version DESC LIMIT 1").fetchone()
+        if row:
+            values = json.loads(row[1])[profile]
+            return row[0], values["idle"]*60, values["limit"]*60, values["grace"]*60
+    idle = IDLE_SECONDS[profile]
+    return 0, idle, idle*2, {"review":120, "implement":180, "complex":300, "assets":300}[profile]
+
+
+class Deadline:
+    """A turn may renew its idle window but never its absolute deadline."""
+
+    def __init__(self, args):
+        self.start = time.monotonic()
+        self.idle = args.idle_timeout
+        self.limit = args.max_timeout
+        self.end = self.start + self.idle
+        self.steps = {}
+        self.grace = args.grace
+        self.used = False
+        self.extra = 0
+        self.version = args.version
+        self.profile = args.timeout_profile
+        self.control = os.environ.pop("MELON_BOARD_DB", None)
+        self.run = os.environ.pop("MELON_BOARD_RUN", None)
+        os.environ.pop("MELON_BOARD_POLICY", None)
+        self.next_check = 0
+
+    def check(self):
+        now = time.monotonic()
+        if self.control and (now >= self.next_check or now >= self.end):
+            self.next_check = now + 1
+            with closing(sqlite3.connect(Path(self.control).as_uri()+"?mode=ro", uri=True, timeout=.3)) as db:
+                row = db.execute("SELECT extra,stop FROM run_controls WHERE run=?", (self.run,)).fetchone()
+            if row:
+                extra, stop = row
+                if stop:
+                    return "stopped"
+                if extra > self.extra:
+                    self.end += extra - self.extra
+                    self.limit += extra - self.extra
+                    self.extra = extra
+                    emit("timeout_update", timeout=self.snapshot())
+        if now >= self.end:
+            if self.end >= self.start + self.limit:
+                return "limit"
+            if self.used or not self.grace:
+                return "idle"
+            self.end = min(self.end + self.grace, self.start + self.limit)
+            self.used = True
+            emit("timeout_update", timeout=self.snapshot())
+
+
+    def progress(self, step):
+        index, state = step.get("step_index"), step.get("state")
+        if type(index) is not int or index < 0 or self.idle == self.limit:
+            return
+        rank = {"ACTIVE": 1, "DONE": 2}.get(state, 0)
+        if rank <= self.steps.get(index, 0):
+            return
+        self.steps[index] = rank
+        self.end = max(self.end, min(time.monotonic() + self.idle, self.start + self.limit))
+
+    def snapshot(self):
+        return dict(idle_seconds=self.idle, max_seconds=self.limit,
+                    deadline_seconds=math.ceil(round(self.end - self.start, 6)),
+                    grace_seconds=self.grace, grace_used=self.used, extra_seconds=self.extra,
+                    version=self.version, profile=self.profile, controllable=bool(self.control))
 
 
 def emit(event, **fields):
@@ -39,11 +119,15 @@ def emit(event, **fields):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=("agy","claude"))
     parser.add_argument("--cwd", required=True, type=Path, help="目标项目目录")
     parser.add_argument("--conversation", help="要追加的原会话 ID")
-    parser.add_argument("--stage", choices=tuple(STAGE_MODELS), help="任务阶段预设模型与权限")
+    parser.add_argument("--stage", choices=tuple(STAGE_MODELS)+tuple(PATCH_MODELS), help="任务阶段预设模型与权限")
     parser.add_argument("--model", help="显式指定模型 slug，优先于 --stage 预设")
-    parser.add_argument("--timeout", type=int, default=180, help="单轮超时秒数")
+    parser.add_argument("--timeout", type=int, help="固定总时限（秒），不动态续时")
+    parser.add_argument("--timeout-profile", choices=IDLE_SECONDS, help="独立于模型的超时档位")
+    parser.add_argument("--idle-timeout", type=int, help="无进展时限（秒）")
+    parser.add_argument("--max-timeout", type=int, help="总时限（秒），默认无进展时限的两倍")
     parser.add_argument("--edit", type=Path, action="append", default=[],
                         help="仅在已授权时列出允许编辑的相对路径，可重复")
     parser.add_argument("--require-tool", action="append", default=[],
@@ -52,8 +136,26 @@ def arguments():
                         help="必须通过 read_file 读取的相对路径，可重复")
     args = parser.parse_args()
     args.cwd = args.cwd.expanduser().resolve()
-    if not args.cwd.is_dir() or args.timeout < 1:
-        parser.error("请选择已有工作目录，超时秒数必须为正整数")
+    if not args.cwd.is_dir():
+        parser.error("请选择已有工作目录")
+    args.grace = 0
+    args.version = None
+    if args.timeout is not None:
+        if args.timeout_profile or args.idle_timeout is not None or args.max_timeout is not None:
+            parser.error("--timeout 不可与动态超时选项同时使用")
+        args.idle_timeout = args.max_timeout = args.timeout
+    else:
+        profile = ("complex" if args.stage in ("complex", "rework", "swarm")
+                   else "implement" if args.edit else "review")
+        args.timeout_profile = args.timeout_profile or profile
+        if args.idle_timeout is None:
+            args.version, args.idle_timeout, limit, grace = policy(args.timeout_profile)
+            if args.max_timeout is None:
+                args.max_timeout, args.grace = limit, grace
+        elif args.max_timeout is None:
+            args.max_timeout = 2 * args.idle_timeout
+    if not 0 < args.idle_timeout <= args.max_timeout <= threading.TIMEOUT_MAX:
+        parser.error("时限须为正整数，且无进展时限不得超过总时限或系统等待上限")
     if args.conversation is not None and (not args.conversation.strip() or args.conversation.startswith("-")):
         parser.error("请提供上次记录的会话 ID")
     if args.model is not None:
@@ -64,6 +166,25 @@ def arguments():
         parser.error(f"阶段 {args.stage} 为只读阶段，禁止使用 --edit")
     if args.stage in EDIT_REQUIRED_STAGES and not args.edit:
         parser.error(f"阶段 {args.stage} 必须通过 --edit 显式指定允许编辑的相对路径")
+    route = None
+    if not (args.model or args.engine or args.conversation) and args.stage and args.stage != "swarm":
+        path = Path(os.environ.get("MELON_BOARD_POLICY", Path.home()/".config/melon-board/timeouts.db")).with_suffix(".routes.db")
+        if path.exists():
+            with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)) as db:
+                row = db.execute("SELECT routes FROM model_versions ORDER BY version DESC LIMIT 1").fetchone()
+            if row:
+                route = json.loads(row[0]).get(args.stage)
+    if route:
+        args.engine, args.model = route.split("/", 1)
+    if args.stage in PATCH_MODELS:
+        args.engine = args.engine or "claude"
+        args.model = args.model or PATCH_MODELS[args.stage]
+        if args.engine != "claude" or args.model not in PATCH_MODELS.values():
+            parser.error("低风险编码只允许 qwen4-max 或 deepseek-v4-pro")
+    args.engine = args.engine or "agy"
+    if args.engine == "claude":
+        if args.edit or args.require_tool or args.require_read or args.conversation or not args.model:
+            parser.error("Claude Code 仅处理输入材料，由看板隔离编辑与审核，禁止直接读写文件或续接会话")
     args.requested_model = args.model or (STAGE_MODELS[args.stage] if args.stage else None)
     if args.stage == "swarm" and args.requested_model not in SWARM_MODELS:
         parser.error("阶段 swarm 仅允许模型 gemini-pro-orchestrator-neon 或 gemini-pro-orchestrator")
@@ -85,6 +206,8 @@ def arguments():
     if not task:
         parser.error("请从标准输入提供本次任务")
     scope = "本次只读。不要修改文件、创建计划文件或改变外部状态。"
+    if args.stage in PATCH_MODELS:
+        scope = "你是编码者，在给定文件内容上生成代码变更。只返回要求的 JSON，不直接操作文件。"
     if args.edit:
         scope = "只允许编辑以下项目相对路径，保留已有改动：" + json.dumps(
             [str(p) for p in args.edit], ensure_ascii=False)
@@ -107,6 +230,8 @@ def arguments():
 class Turn:
     def __init__(self, args):
         self.args = args
+        self.timer = Deadline(args)
+        self.timeout_reason = None
         self.cid = None
         self.model = None
         self.completed = set()
@@ -152,7 +277,7 @@ class Turn:
                     raise ValueError(f"实际模型 {actual_model} 与请求模型 {self.args.requested_model} 不符")
             self.cid = cid
             self.model = actual_model
-            emit("init", conversation_id=cid, cwd=cwd, stage=self.args.stage,
+            emit("init", timeout=self.timer.snapshot(), conversation_id=cid, cwd=cwd, stage=self.args.stage,
                  requested_model=self.args.requested_model, model=self.model)
         elif event == "step_update":
             step = item["step_update"]
@@ -196,7 +321,9 @@ class Turn:
                             self.unread.discard(resolved)
                         data["file"] = (str(resolved.relative_to(self.args.cwd))
                                         if self.args.cwd in resolved.parents else "项目外文件")
-                emit("step_update", **data)
+                if tool or step.get("step_type") == "agent_response":
+                    self.timer.progress(step)
+                emit("step_update", timeout=self.timer.snapshot(), **data)
         elif event == "result":
             result = item["result"]
             if not self.cid and result.get("status") == "ERROR":
@@ -248,7 +375,10 @@ class Turn:
                       if type(usage.get(k)) is int and usage[k] >= 0}
             if counts:
                 metadata["usage"] = counts
-        emit("result", **metadata, conversation_id=self.cid, stage=self.args.stage,
+        timeout = self.timer.snapshot()
+        if self.timeout_reason:
+            timeout["reason"] = self.timeout_reason
+        emit("result", timeout=timeout, **metadata, conversation_id=self.cid, stage=self.args.stage,
              requested_model=self.args.requested_model, model=self.model,
              status=result.get("status"), exit_code=code,
              duration_seconds=result.get("duration_seconds"), tools=sorted(self.completed),
@@ -276,9 +406,17 @@ def terminate_process_group(proc):
 
 
 def run(args):
+    if args.engine == "claude":
+        sys.dont_write_bytecode = True
+        from claude_plan import review
+        try:
+            return review(args.prompt, args.requested_model, Deadline(args), emit, terminate_process_group, args.stage)
+        except ValueError:
+            emit("error", message="请检查 Claude Code、Token Plan 环境或输出格式")
+            return 2
     agy = shutil.which("agy") or str(Path.home() / ".local/bin/agy")
     command = [agy, "--mode", "accept-edits" if args.edit else "plan",
-               "--output-format", "stream-json", "--print-timeout", f"{args.timeout}s"]
+               "--output-format", "stream-json", "--print-timeout", f"{args.max_timeout}s" if args.timeout is not None else "0s"]
     if args.requested_model:
         command.extend(["--model", args.requested_model])
     if args.conversation:
@@ -301,20 +439,36 @@ def run(args):
             lines.put(None)
 
         threading.Thread(target=read_stream, daemon=True).start()
-        # 包括首次启动、认证等待及最后的退出过程，避免只依赖模型执行超时。
-        deadline = time.monotonic() + args.timeout + 10
+        # The parent owns the sliding deadline, including startup and process exit.
+        timer = turn.timer
         try:
+            eof = False
             while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise queue.Empty
-                line = lines.get(timeout=remaining)
-                if line is None:
+                reason = timer.check()
+                if reason:
+                    turn.timeout_reason = reason
+                    if reason == "stopped":
+                        turn.problems.append("人工停止，需核对已发生的操作")
+                    else:
+                        label = "达到总时限" if reason == "limit" else "长时间无有效进展"
+                        turn.problems.append(f"超时（{label}），需核对已发生的操作")
                     break
-                turn.consume(line)
-            proc.wait(timeout=max(0, deadline - time.monotonic()))
-        except (queue.Empty, subprocess.TimeoutExpired):
-            turn.problems.append("超时，需核对已发生的操作")
+                wait = max(0, timer.end - time.monotonic())
+                if timer.control:
+                    wait = min(1, wait)
+                try:
+                    if eof:
+                        proc.wait(timeout=wait)
+                        break
+                    line = lines.get(timeout=wait)
+                except (queue.Empty, subprocess.TimeoutExpired):
+                    continue
+                if line is None:
+                    eof = True
+                elif time.monotonic() < timer.end:
+                    turn.consume(line)
+        except sqlite3.Error as exc:
+            turn.problems.append(f"读取委派控制失败 ({type(exc).__name__})")
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             turn.problems.append(str(e) if isinstance(e, ValueError) else "事件格式异常")
         finally:
@@ -343,6 +497,9 @@ def run(args):
 if __name__ == "__main__":
     try:
         sys.exit(run(arguments()))
+    except sqlite3.Error as exc:
+        emit("error", message=f"无法读取超时策略 ({type(exc).__name__})")
+        sys.exit(2)
     except OSError as exc:
         emit("error", message=f"启动或读取 agy 失败，请检查 CLI 和目录权限 ({exc.strerror})")
         sys.exit(2)
