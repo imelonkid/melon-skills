@@ -1,12 +1,16 @@
 ---
 name: antigravity-delegate
-description: 用户要求把开发、方案、审查、验收交给 agy、Antigravity、Gemini Neon 或 Carbon，按约定研发流程完成需求到 PR，或继续上次委派时使用。支持单次只读任务和分阶段交付。不用于普通技术问答、仅介绍模型、单纯 Git 操作或在 Antigravity 内再次委派给自己。
+description: 用户明确要求单独运行旧版 antigravity-delegate 或续接其历史 agy 会话时使用。常规委派、跨模型协作、进度与验收使用 melon-board。不用于普通编程、单纯 Git 操作或在 Antigravity 内再次委派。
 ---
 
 # 委派给 Antigravity
 
 > [!IMPORTANT]
-> Codex 负责跟踪到进程结束、核实证据和向用户汇总。普通委派由 Antigravity 直接执行。仅显式 swarm 可派一层子代理，禁止递归。限定到获准的项目、文件和动作，不传凭据、私人对话或生产数据，不自动放行权限。委派成功只代表待复核。默认不合并、不发布。
+> Codex 负责跟踪到进程结束、核实证据和向用户汇总。旧版独立模式由 Antigravity 直接执行。仅显式 swarm 可派一层子代理，禁止递归。限定到获准的项目、文件和动作，不传凭据、私人对话或生产数据，不自动放行权限。委派成功只代表待复核。默认不合并、不发布。
+
+## 已安装 Melon Board 时
+
+新版 [Melon Board](https://github.com/imelonkid/melon-board) 自带委派运行时。常规任务使用 `$melon-board`，按该技能说明派发一次。本文下方是旧版独立模式，适用于原有脚本和会话。独立任务不进入看板。调用失败先核对现有轮次和工作区，禁止自动换入口重跑。
 
 ## 先分级，再决定是否委派
 
