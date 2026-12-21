@@ -18,13 +18,11 @@
   <div class="kicker">SKILL · ANTIGRAVITY-DELEGATE</div>
   <h1>委派给 Antigravity</h1>
   <p class="lead">可以只请 Antigravity 检查一处改动，也可以从需求开始，由 Codex 跟进方案、开发、返工和交付。你留在原对话里看进度和验收结果。</p>
+  <div class="callout"><p>跨模型委派与任务交接请使用 <a href="https://github.com/imelonkid/melon-board">Melon Board</a>。新版自带运行时，安装方法见仓库说明。以下为原有独立模式。不要通过两个入口重复发起同一轮任务。</p></div>
 </header>
 
 <section id="examples" data-toc="怎么开始">
   <h2>怎么开始</h2>
-  <p>安装 Melon Board 后，统一用 <code>board.py run</code> 发起委派。看板自动找到已安装的技能，记录执行和验收。使用 <code>run --project-root</code> 指定原项目，或用 <code>--project</code> 指定作品。主控接手完成后使用 <code>takeover</code> 保留原委派结果。</p>
-  <p>Melon Board 的模型分工按阶段读取人工确认的选择，显式模型优先。GPT 规划与验收，Gemini 架构与实现，按需互审。Claude Code 可通过千问 Token Plan 进行无工具文本复核，仅传入已授权的脱敏片段。低风险编码、单测与局部修复也走同一入口，按 <code>small</code>、<code>unit</code>、<code>fix</code> 阶段使用 qwen4-max 或 deepseek-v4-pro 生成补丁，须经 Neon 同版本独立审核、本机测试和 Codex 验收。</p>
-  <p>只读、普通编辑、复杂任务的无进展时限分别为 5、10、15 分钟。Blender 和素材生成用 <code>--timeout-profile assets</code> 选 20 分钟。有效步骤触发续时，总上限默认两倍。可通过 <code>--idle-timeout</code>、<code>--max-timeout</code> 调整秒数，或单独使用 <code>--timeout</code> 固定时限。在支持代理策略页的 Melon Board 版本中可调整以上默认值并回滚，新委派生效。首次静默可在总上限内宽限一次，默认分别为 2、3、5、5 分钟。显式秒数不加宽限。支持实时控制的看板可延长动态时限 5 或 10 分钟，或确认停止。停止后请核对已执行的修改。</p>
   <div class="cmds">
     <div class="cmd"><div class="t">单次只读审查</div>
       <pre>让 Neon 只读复核当前改动，找出缺少测试的分支。请核对它的结论再汇总。</pre>
@@ -43,7 +41,7 @@
     <li><h4>Codex 写需求和验收标准</h4><p>先确定哪些行为要改变、哪些必须保留，以及如何逐项验证。</p></li>
     <li><h4>Neon 或 Carbon 起草方案</h4><p>常规设计用 Neon High。涉及跨模块依赖或复杂架构时，用 Carbon High 分析接口、风险和取舍。</p></li>
     <li><h4>Codex 审稿并拆分 Roadmap</h4><p>对照代码修正方案，按依赖安排里程碑，给每项指定修改范围和验收方法。</p></li>
-    <li><h4>主控按任务类型、规模与风险分工</h4><p>简单任务可直接处理，中型任务按关键路径安排实现与测试，大型任务按依赖分批交付。主控逐项判断，只有可隔离且有收益时才并行。高风险改动加强审核，授权的 CC 低风险编码必须独立审核。模型策略提供默认值，主控根据实际进展调整分工。</p></li>
+    <li><h4>Neon 实现代码并补测试</h4><p>默认使用 Neon Medium。复杂任务可选 High 或 XHigh。大型需求用 Swarm 按模块并行，每个文件只交给一名开发者。核对实际子任务和产物，无法启用时明确说明降级。</p></li>
     <li><h4>审查代码，实际操作产品</h4><p>Codex 核对差异并运行功能。若 Codex 参与编写代码，须先由 Neon High 独立审核，再由 Codex 验收产品。</p></li>
     <li><h4>汇总并交付</h4><p>核对最终版本后，Codex 根据授权提交 PR、跟踪 CI，说明模型分工、返工记录、验收证据和剩余风险。默认不合并、不发布。最终结果中的 <code>selected_model</code> 仅表示 CLI 明确选择的模型，<code>usage</code> 记录本轮上报用量，缺失值不按零计算。</p></li>
   </ol>
@@ -62,11 +60,11 @@
 
 <section id="check" data-toc="工具与核验">
   <h2>工具与核验</h2>
-  <p>用 <code>agy models</code> 查询本机可选模型。将 <code>BOARD</code> 指向本机可信的 <code>board.py</code>。按 <code>--stage</code> 选模，或用 <code>--model</code> 指定型号。只读审查不允许附带编辑权限。</p>
-  <pre>python3 "$BOARD" run demo-01 docs --cwd "$PWD" --stage review --require-read README.md &lt;&lt;'TASK'
+  <p>用 <code>agy models</code> 查询本机可选模型。<code>delegate.py</code> 可按 <code>--stage</code> 选模，或用 <code>--model</code> 指定型号。只读审查不允许附带编辑权限。</p>
+  <pre>python3 skills/antigravity-delegate/scripts/delegate.py --cwd "$PWD" --stage review --require-read README.md &lt;&lt;'TASK'
 只用 read_file 核对 README.md 中的安装说明，标出适用平台。
 TASK</pre>
-  <p>未安装看板时可独立使用 <code>delegate.py</code>，独立执行不登记看板轮次。脚本核对启动时的模型、目录和会话，跟踪工具执行，等到最终事件和进程退出。需要追问时按会话 ID 恢复。缺少历史会明确报告。</p>
+  <p>脚本核对启动时的模型、目录和会话，跟踪工具执行，等到最终事件和进程退出。需要追问时按会话 ID 恢复。缺少历史会明确报告。</p>
   <div class="callout warn"><p>委派成功只表示待复核。<code>workflow.py</code> 在项目外记录阶段、版本和返工次数，无法替代人工判断，也不会自动执行 GitHub 操作。</p></div>
   <footer><a href="../skills/antigravity-delegate/SKILL.md">技能说明</a> · <a href="../skills/antigravity-delegate/references/workflow.md">验收记录操作说明</a></footer>
 </section>

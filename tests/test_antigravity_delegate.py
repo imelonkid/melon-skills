@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import signal
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -26,7 +25,7 @@ def flag(name):
 
 case = os.environ['FAKE_CASE']
 assert '--dangerously-skip-permissions' not in sys.argv and '--continue' not in sys.argv
-assert flag('--output-format') == 'stream-json' and flag('--print-timeout') == ('0s' if case.startswith('timer_') else '30s')
+assert flag('--output-format') == 'stream-json' and flag('--print-timeout') == '30s'
 expect_mode = os.environ.get('FAKE_EXPECT_MODE')
 if expect_mode:
     assert flag('--mode') == expect_mode
@@ -64,13 +63,6 @@ elif case != 'model_missing':
     elif '--model' in sys.argv:
         init_payload['model'] = flag('--model')
 event('init', conversation_id='turn1', init=init_payload)
-if case.startswith('timer_') and case != 'timer_default':
-    import time
-    for i in range(12 if case != 'timer_progress' else 3):
-        time.sleep(.43)
-        event('step_update', conversation_id='turn1',
-              step_update=dict(step_type='tool', tool_name='read_file', state='DONE',
-                               step_index=10 if case == 'timer_duplicate' else i+10))
 if case in ('selected', 'conflict'):
     line = '] Propagating selected model override to backend: label="Gemini Test (Low)"'
     other = line.replace('Low','High') if case == 'conflict' else line
@@ -157,10 +149,7 @@ class DelegateTest(unittest.TestCase):
         cli.chmod(0o700)
 
     def launch(self, case, *options, extra_env=None):
-        cmd = [sys.executable, str(SCRIPT), "--cwd", str(self.cwd)]
-        if not case.startswith("timer_"):
-            cmd.extend(["--timeout", "30"])
-        cmd.extend(options)
+        cmd = [sys.executable, str(SCRIPT), "--cwd", str(self.cwd), "--timeout", "30", *options]
         env = dict(os.environ, PATH=str(self.cwd) + os.pathsep + os.environ["PATH"], FAKE_CASE=case)
         for key in (
             "FAKE_EXPECT_MODE",
@@ -171,7 +160,6 @@ class DelegateTest(unittest.TestCase):
             "FAKE_SWARM_STEPS",
         ):
             env.pop(key, None)
-        env["MELON_BOARD_POLICY"] = str(self.cwd/"policy.db")
         if extra_env:
             env.update(extra_env)
         p = subprocess.run(cmd, cwd=self.cwd, input="请只读 $(touch unexpected)",
@@ -549,109 +537,6 @@ class DelegateTest(unittest.TestCase):
         self.assertEqual(code, 1, events)
         self.assertIn("缺少读取记录 README.md", str(events[-1]["problems"]))
         self.assertNotIn("事件格式异常", str(events[-1]["problems"]))
-
-    def test_confirmed_model_routing_and_override(self):
-        with sqlite3.connect(self.cwd/"policy.routes.db") as db:
-            db.execute("CREATE TABLE model_versions(version INTEGER,routes TEXT)")
-            db.execute("INSERT INTO model_versions VALUES(1,?)",
-                       (json.dumps({"review":"agy/gemini-4-neon-medium"}),))
-        db.close()
-        for flags, name in [((), "gemini-4-neon-medium"), (("--model","gemini-4-neon-high"),"gemini-4-neon-high")]:
-            code, events = self.launch("timer_default","--stage","review",*flags,extra_env={"FAKE_EXPECT_MODEL":name})
-            self.assertEqual(code,0,events)
-            self.assertEqual(events[0]["requested_model"],name)
-
-    def test_patch_models(self):
-        for stage in ("small","unit","fix"):
-            for model in ("auto","qwen3.8-flash","glm-5.4","qwen-image-3.0-pro"):
-                self.assertEqual(self.launch("read","--stage",stage,"--model",model),(2,[]))
-
-    def test_claude_text_only(self):
-        for flags in [("--edit","f"),("--require-read","README.md"),("--conversation","abc")]:
-            self.assertEqual(self.launch("read","--engine","claude","--model","auto",*flags),(2,[]))
-
-    def test_shared_policy(self):
-        db = sqlite3.connect(self.cwd/"policy.db")
-        with db:
-            db.execute("CREATE TABLE timeout_versions(version INTEGER, profiles TEXT)")
-            db.execute("INSERT INTO timeout_versions VALUES(7,?)",
-                       (json.dumps({"review": dict(idle=4, limit=12, grace=1)}),))
-        db.close()
-        code, events = self.launch("timer_default")
-        self.assertEqual(code, 0, events)
-        timer = events[0]["timeout"]
-        self.assertEqual([timer[k] for k in ("version","idle_seconds","max_seconds","grace_seconds")],
-                         [7,240,720,60])
-        _, events = self.launch("timer_default", "--idle-timeout", "2")
-        self.assertEqual(events[0]["timeout"]["grace_seconds"], 0)
-
-    def test_grace_and_controls(self):
-        spec = importlib.util.spec_from_file_location("delegate_under_test", SCRIPT)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        with mock.patch.object(mod.time, "monotonic") as now, mock.patch.dict(os.environ):
-            # Adding an integer interval across a binary exponent boundary
-            # can leave a tiny positive remainder after subtraction.
-            now.return_value = 65400.00002
-            probe = mod.Deadline(mock.Mock(idle_timeout=600, max_timeout=1200))
-            self.assertEqual(probe.snapshot()["deadline_seconds"], 600)
-        path = self.cwd / "live.db"
-        db = sqlite3.connect(path)
-        self.addCleanup(db.close)
-        db.execute("CREATE TABLE run_controls(run TEXT, extra INTEGER, stop INTEGER)")
-        args = mock.Mock(idle_timeout=5, max_timeout=12, grace=2, version=1, timeout_profile="review")
-        with mock.patch.dict(os.environ, MELON_BOARD_DB=str(path), MELON_BOARD_RUN="test"), \
-                mock.patch.object(mod, "emit"), mock.patch.object(mod.time, "monotonic", return_value=0) as now:
-            timer = mod.Deadline(args)
-            now.return_value = 5
-            self.assertIsNone(timer.check())
-            self.assertEqual(timer.end, 7)
-            now.return_value = 7
-            self.assertEqual(timer.check(), "idle")
-            with db:
-                db.execute("INSERT INTO run_controls VALUES('test',300,0)")
-            timer.check()
-            self.assertEqual((timer.end, timer.limit), (307,312))
-            timer.progress(dict(step_index=1, state="DONE"))
-            self.assertEqual(timer.end, 307)
-            with db:
-                db.execute("UPDATE run_controls SET stop=1")
-            now.return_value = 9
-            self.assertEqual(timer.check(), "stopped")
-
-    def test_dynamic_defaults(self):
-        for seconds, flags in [(300, ["--stage", "review"]),
-                               (600, ["--stage", "implement", "--edit", "f"]),
-                               (900, ["--stage", "complex", "--edit", "f"]),
-                               (1200, ["--timeout-profile", "assets"])]:
-            env = {"FAKE_EXPECT_MODE": "accept-edits" if "--edit" in flags else "plan"}
-            if "--stage" in flags:
-                env["FAKE_EXPECT_MODEL"] = "gemini-4-neon-" + ("medium" if seconds == 600 else "high")
-            code, events = self.launch("timer_default", *flags, extra_env=env)
-            self.assertEqual(code, 0, events)
-            self.assertEqual(events[0]["timeout"], dict(idle_seconds=seconds, max_seconds=seconds*2,
-                                                       deadline_seconds=seconds, version=0, extra_seconds=0,
-                                                       controllable=False, grace_used=False,
-                                                       profile=flags[1], grace_seconds={300:120,600:180,900:300,1200:300}[seconds]))
-        self.assertEqual(self.launch("read")[1][-1]["timeout"]["max_seconds"], 30)
-
-    def test_progress_renews_only_until_limit(self):
-        code, events = self.launch("timer_progress", "--idle-timeout", "1", "--max-timeout", "4")
-        self.assertEqual(code, 0, events)
-        self.assertGreater(events[-1]["timeout"]["deadline_seconds"], 1)
-        for case, reason in [("timer_duplicate", "idle"), ("timer_busy", "limit")]:
-            code, events = self.launch(case, "--idle-timeout", "1", "--max-timeout", "3")
-            self.assertEqual(code, 1, events)
-            policy = events[-1]["timeout"]
-            self.assertEqual(policy["reason"], reason)
-            self.assertLessEqual(policy["deadline_seconds"], 3)
-            if reason == "idle":
-                self.assertLess(policy["deadline_seconds"], 3)
-
-    def test_reject_invalid_limits(self):
-        for flags in [("--idle-timeout", "0"), ("--idle-timeout", "2", "--max-timeout", "1"),
-                      ("--timeout", "3", "--max-timeout", "5")]:
-            self.assertEqual(self.launch("timer_default", *flags)[0], 2)
 
     def test_terminate_process_group_handles_exit_race(self):
         spec = importlib.util.spec_from_file_location("delegate_under_test", SCRIPT)
